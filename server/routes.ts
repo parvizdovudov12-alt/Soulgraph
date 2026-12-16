@@ -10,6 +10,7 @@ import { randomBytes } from "crypto";
 import type { Response } from "express";
 import "./types";
 import { createGoalAnalysisHandler } from "./goalAnalysisHandler";
+import { registerPasswordResetRoutes } from "./passwordReset";
 import { registerTelegramStarsPaymentRoutes, userHasActivePremium } from "./payments/telegramStars";
 import { buildTwoFactorSetup, generateTwoFactorSecret, verifyTwoFactorCode } from "./twoFactor";
 
@@ -211,6 +212,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(400).json({ message: "Failed to login" });
     }
   });
+
+  registerPasswordResetRoutes(app);
 
   // Auth: Generate nonce for wallet signature
   app.post("/api/auth/nonce", async (req, res) => {

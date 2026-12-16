@@ -70,7 +70,7 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
   const [newsModalOpen, setNewsModalOpen] = useState(false);
   const [newsModalType, setNewsModalType] = useState<"positive" | "negative">("positive");
   const [chartType] = useState<"line" | "candlestick">("candlestick");
-  const [timeframe, setTimeframe] = useState<Timeframe>("1D");
+  const [timeframe, setTimeframe] = useState<Timeframe>("ALL");
   const [aiGoalAnalysis, setAiGoalAnalysis] = useState<AiGoalAnalysisResult | null>(null);
   const [aiGoalAnalysisError, setAiGoalAnalysisError] = useState<string | null>(null);
   const [draftTask, setDraftTask] = useState("");
@@ -330,20 +330,20 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
 
   const analysisPeriodLabel = useMemo(() => {
     switch (timeframe) {
-      case "30S":
-        return language === "ru" ? "30 секунд" : "30 seconds";
-      case "1M":
-        return language === "ru" ? "1 минуту" : "1 minute";
-      case "30M":
-        return language === "ru" ? "30 минут" : "30 minutes";
-      case "1H":
-        return language === "ru" ? "1 час" : "1 hour";
-      case "4H":
-        return language === "ru" ? "4 часа" : "4 hours";
       case "1D":
         return t.day;
+      case "1W":
+        return t.week;
+      case "1M":
+        return t.month;
+      case "3M":
+        return language === "ru" ? "3 месяца" : "3 months";
+      case "1Y":
+        return t.year;
+      case "ALL":
+        return t.allPeriod;
     }
-  }, [language, timeframe, t.day]);
+  }, [language, t.allPeriod, t.day, t.month, t.week, t.year, timeframe]);
 
   const analysisEvents = useMemo(() => {
     if (newsEvents.length === 0) return [];

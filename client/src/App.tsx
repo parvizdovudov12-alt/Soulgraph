@@ -1,14 +1,14 @@
-﻿import { useState } from "react";
+﻿import { useEffect, useState } from "react";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import Dashboard from "@/pages/Dashboard";
 import AuthPage from "@/pages/AuthPage";
+import ResetPasswordPage from "@/pages/ResetPasswordPage";
 import Friends from "@/pages/Friends";
 import ViewUser from "@/pages/ViewUser";
 import { useAuth } from "@/hooks/useAuth";
-import LanguageSwitcher from "@/components/LanguageSwitcher";
 import { LanguageProvider, useLanguage } from "@/lib/i18n";
 
 type AppView = "dashboard" | "friends" | { type: "viewUser"; userId: string };
@@ -17,6 +17,24 @@ function AppContent() {
   const { isAuthenticated, isLoading } = useAuth();
   const { language } = useLanguage();
   const [currentView, setCurrentView] = useState<AppView>("dashboard");
+  const [pathname, setPathname] = useState(() => window.location.pathname);
+
+  useEffect(() => {
+    const syncPath = () => setPathname(window.location.pathname);
+    window.addEventListener("popstate", syncPath);
+    return () => window.removeEventListener("popstate", syncPath);
+  }, []);
+
+  if (pathname === "/reset-password") {
+    return (
+      <ResetPasswordPage
+        onDone={() => {
+          window.history.pushState({}, "", "/");
+          setPathname("/");
+        }}
+      />
+    );
+  }
 
   if (isLoading) {
     return (

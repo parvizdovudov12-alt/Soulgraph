@@ -45,6 +45,10 @@ export default function GoalCoachCard({
         return "Анализ месяца";
       case "год":
         return "Анализ года";
+      case "3 месяца":
+        return "Анализ 3 месяцев";
+      case "весь период":
+        return "Анализ всего пути";
       default:
         return "Анализ периода";
     }
