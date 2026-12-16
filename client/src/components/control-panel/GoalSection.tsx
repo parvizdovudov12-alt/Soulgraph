@@ -4,7 +4,9 @@ import { Check, ChevronDown, ChevronUp, Eye, Pin, PinOff, Plus, Target, Trash2 }
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
+import { momentumFromAnalysis, type GoalMomentum } from "@shared/goalMomentum";
 import type { GoalAnalysisResult } from "@/lib/goalCoach";
+import { useLanguage } from "@/lib/i18n";
 import type { DailyTask, TaskImpact } from "@/lib/localDashboardState";
 import type { AiGoalAnalysisResult, ControlPanelText } from "./types";
 
@@ -20,7 +22,7 @@ interface GoalSectionProps {
   onGoalComplete: () => void;
   isGoalCompleted: boolean;
   goalAnalysis: GoalAnalysisResult | null;
-  goalProgress: number;
+  goalMomentum: GoalMomentum;
   showAnalysis: boolean;
   setShowAnalysis: (value: (current: boolean) => boolean) => void;
   periodActionLabel: string;
@@ -57,7 +59,7 @@ export function GoalSection({
   onGoalComplete,
   isGoalCompleted,
   goalAnalysis,
-  goalProgress,
+  goalMomentum,
   showAnalysis,
   setShowAnalysis,
   periodActionLabel,
@@ -81,13 +83,19 @@ export function GoalSection({
   onToggleDailyTaskPin,
   onReorderDailyTasks,
 }: GoalSectionProps) {
+  const { language } = useLanguage();
   const hasGoal = Boolean(goal.trim());
   const [showFullGoal, setShowFullGoal] = useState(false);
   const towardEntries = goalAnalysis?.towardEntries.slice(0, 3) ?? [];
   const awayEntries = goalAnalysis?.awayEntries.slice(0, 3) ?? [];
+  const periodMomentum = momentumFromAnalysis(goalAnalysis);
 
   return (
-    <section className="rounded-[18px] border border-[#36C98B]/28 bg-[radial-gradient(circle_at_18%_18%,rgba(54,201,139,0.22),transparent_30%),radial-gradient(circle_at_82%_22%,rgba(79,195,247,0.12),transparent_34%),linear-gradient(180deg,rgba(10,33,24,0.98),rgba(8,13,12,0.96))] p-3 shadow-[0_0_0_1px_rgba(54,201,139,0.1),0_18px_34px_rgba(0,0,0,0.34)]">
+    <section
+      id="goal-section"
+      data-testid="goal-section"
+      className="rounded-[18px] border border-[#36C98B]/28 bg-[radial-gradient(circle_at_18%_18%,rgba(54,201,139,0.22),transparent_30%),radial-gradient(circle_at_82%_22%,rgba(79,195,247,0.12),transparent_34%),linear-gradient(180deg,rgba(10,33,24,0.98),rgba(8,13,12,0.96))] p-3 shadow-[0_0_0_1px_rgba(54,201,139,0.1),0_18px_34px_rgba(0,0,0,0.34)]"
+    >
       <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
@@ -130,6 +138,8 @@ export function GoalSection({
           {goal.trim()}
         </div>
       ) : null}
+
+      {hasGoal ? <GoalMomentumBar momentum={goalMomentum} language={language} scope="window" /> : null}
 
       <AiCoachPanel
         t={t}
@@ -219,7 +229,7 @@ export function GoalSection({
                 <p className="text-xs font-semibold uppercase tracking-wide text-[#aef7cf]">{t.direction}</p>
                 <p className="mt-1 text-sm text-foreground">{goalAnalysis.summary}</p>
               </div>
-              <Progress value={goalProgress} className="h-2" />
+              <GoalMomentumBar momentum={periodMomentum} language={language} scope="period" />
               <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
                 <GoalEntries title={t.toward} tone="positive" entries={towardEntries} />
                 <GoalEntries title={t.away} tone="negative" entries={awayEntries} />
@@ -229,6 +239,61 @@ export function GoalSection({
         </div>
       ) : null}
     </section>
+  );
+}
+
+function describeMomentum(momentum: GoalMomentum, language: "ru" | "en", scope: "window" | "period") {
+  if (momentum.tone === "empty") {
+    if (language === "ru") {
+      return scope === "window"
+        ? "За 30 дней ещё нет событий. Первая запись сдвинет эту полосу."
+        : "За выбранный отрезок ещё нет событий.";
+    }
+    return scope === "window"
+      ? "No events in the last 30 days yet. The first entry moves this bar."
+      : "No events in the selected range yet.";
+  }
+
+  if (momentum.directional === 0) {
+    return language === "ru"
+      ? "События есть, но почти не связаны с целью."
+      : "There are events, but they barely touch the goal.";
+  }
+
+  return language === "ru"
+    ? `${momentum.toward} из ${momentum.directional} значимых событий ведут к цели.`
+    : `${momentum.toward} of ${momentum.directional} meaningful events move toward the goal.`;
+}
+
+function GoalMomentumBar({
+  momentum,
+  language,
+  scope,
+}: {
+  momentum: GoalMomentum;
+  language: "ru" | "en";
+  scope: "window" | "period";
+}) {
+  const title =
+    scope === "window"
+      ? language === "ru"
+        ? "Курс к цели · 30 дней"
+        : "Toward the goal · 30 days"
+      : language === "ru"
+        ? "Этот отрезок графика"
+        : "This chart range";
+
+  return (
+    <div className={scope === "window" ? "mt-3" : ""} data-testid={scope === "window" ? "goal-momentum" : "goal-momentum-period"}>
+      <div className="mb-1.5 flex items-baseline justify-between gap-2">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-[#aef7cf]">{title}</p>
+        <span className="font-mono text-xs text-white" data-testid={scope === "window" ? "goal-momentum-percent" : undefined}>
+          {momentum.tone === "empty" ? "—" : `${momentum.percent}%`}
+        </span>
+      </div>
+      <Progress value={momentum.tone === "empty" ? 0 : momentum.percent} className="h-1.5 bg-white/10" />
+      <p className="mt-1.5 text-[11px] leading-relaxed text-[#d7f7e3]">{describeMomentum(momentum, language, scope)}</p>
+    </div>
   );
 }
 

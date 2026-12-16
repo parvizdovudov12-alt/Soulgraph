@@ -20,7 +20,10 @@ export function useAuth() {
       return await res.json();
     },
     onSuccess: () => {
-      queryClient.setQueryData(['/api/auth/me'], null);
+      queryClient.removeQueries({
+        predicate: (query) => query.queryKey[0] !== "/api/auth/me",
+      });
+      queryClient.setQueryData(["/api/auth/me"], null);
     },
   });
 

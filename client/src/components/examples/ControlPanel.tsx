@@ -1,5 +1,6 @@
 ﻿import { useState } from "react";
 import ControlPanel from "../ControlPanel";
+import { momentumFromAnalysis } from "@shared/goalMomentum";
 import { analyzeGoalProgress } from "@/lib/goalCoach";
 
 export default function ControlPanelExample() {
@@ -35,6 +36,7 @@ export default function ControlPanelExample() {
         onProfileSave={() => undefined}
         isSavingProfile={false}
         goalAnalysis={analyzeGoalProgress(goal, [])}
+        goalMomentum={momentumFromAnalysis(analyzeGoalProgress(goal, []))}
         aiGoalAnalysis={null}
         isLoadingAiGoalAnalysis={false}
         aiGoalAnalysisError={null}

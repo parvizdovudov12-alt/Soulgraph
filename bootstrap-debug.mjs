@@ -1,18 +1,14 @@
-import pg from "pg";
-const { Client } = pg;
-const client = new Client({
-  connectionString: 'postgresql://postgres.uhrfsufegvbsbdyslgcn:L6di%234rpWg2g%2Cx%40@aws-0-eu-west-1.pooler.supabase.com:5432/postgres',
-  ssl: { require: true, rejectUnauthorized: false },
-  connectionTimeoutMillis: 10000,
-});
-const run = async (label, sql) => {
-  console.log(`START:${label}`);
-  await client.query(sql);
-  console.log(`DONE:${label}`);
-};
-await client.connect();
-console.log('CONNECTED');
-await run('users', `CREATE TABLE IF NOT EXISTS users (
+import { withDb } from "./scripts/db.mjs";
+
+await withDb(async (client) => {
+  const run = async (label, sql) => {
+    console.log(`START:${label}`);
+    await client.query(sql);
+    console.log(`DONE:${label}`);
+  };
+
+  console.log("CONNECTED");
+  await run("users", `CREATE TABLE IF NOT EXISTS users (
   id varchar PRIMARY KEY,
   email text UNIQUE,
   password text,
@@ -21,7 +17,7 @@ await run('users', `CREATE TABLE IF NOT EXISTS users (
   avatar_url text,
   created_at timestamp DEFAULT now()
 )`);
-await run('news_events', `CREATE TABLE IF NOT EXISTS news_events (
+  await run("news_events", `CREATE TABLE IF NOT EXISTS news_events (
   id varchar PRIMARY KEY,
   user_id varchar NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   time integer NOT NULL,
@@ -34,7 +30,7 @@ await run('news_events', `CREATE TABLE IF NOT EXISTS news_events (
   media jsonb,
   created_at timestamp DEFAULT now()
 )`);
-await run('state_data', `CREATE TABLE IF NOT EXISTS state_data (
+  await run("state_data", `CREATE TABLE IF NOT EXISTS state_data (
   id varchar PRIMARY KEY,
   user_id varchar NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   time integer NOT NULL,
@@ -44,7 +40,7 @@ await run('state_data', `CREATE TABLE IF NOT EXISTS state_data (
   financial integer NOT NULL,
   created_at timestamp DEFAULT now()
 )`);
-await run('user_profiles', `CREATE TABLE IF NOT EXISTS user_profiles (
+  await run("user_profiles", `CREATE TABLE IF NOT EXISTS user_profiles (
   id varchar PRIMARY KEY,
   user_id varchar NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
   display_name text,
@@ -55,7 +51,7 @@ await run('user_profiles', `CREATE TABLE IF NOT EXISTS user_profiles (
   created_at timestamp DEFAULT now(),
   updated_at timestamp DEFAULT now()
 )`);
-await run('user_relationships', `CREATE TABLE IF NOT EXISTS user_relationships (
+  await run("user_relationships", `CREATE TABLE IF NOT EXISTS user_relationships (
   id varchar PRIMARY KEY,
   follower_id varchar NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   followed_id varchar NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -63,5 +59,5 @@ await run('user_relationships', `CREATE TABLE IF NOT EXISTS user_relationships (
   created_at timestamp DEFAULT now(),
   updated_at timestamp DEFAULT now()
 )`);
-console.log('ALL_DONE');
-await client.end();
+  console.log("ALL_DONE");
+});
