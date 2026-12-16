@@ -1,4 +1,8 @@
-﻿export function toMoscowTime(timestamp: number): Date {
+﻿import { bucketStart, formatPeriodLabel as formatChartPeriodLabel, timeframeToSeconds as chartTimeframeToSeconds, type Timeframe } from "@shared/chartTime";
+
+export type { Timeframe };
+
+export function toMoscowTime(timestamp: number): Date {
   const date = new Date(timestamp * 1000);
   return new Date(date.getTime() + 3 * 60 * 60 * 1000);
 }
@@ -92,23 +96,8 @@ export function getStartOfYear(unixSeconds: number): number {
   return Math.floor((startOfYear.getTime() - 3 * 60 * 60 * 1000) / 1000);
 }
 
-export type Timeframe = "30S" | "1M" | "30M" | "1H" | "4H" | "1D";
-
 export function timeframeToSeconds(timeframe: Timeframe): number {
-  switch (timeframe) {
-    case "30S":
-      return 30;
-    case "1M":
-      return 60;
-    case "30M":
-      return 30 * 60;
-    case "1H":
-      return 60 * 60;
-    case "4H":
-      return 4 * 60 * 60;
-    case "1D":
-      return 24 * 60 * 60;
-  }
+  return chartTimeframeToSeconds(timeframe);
 }
 
 export interface AggregatedCandle {
@@ -178,40 +167,12 @@ function createCandleFromGroup(
 }
 
 export function formatPeriodLabel(unixSeconds: number, timeframe: Timeframe, _language: "ru" | "en" = "ru"): string {
-  const moscowDate = toMoscowTime(unixSeconds);
-  const day = moscowDate.getUTCDate().toString().padStart(2, "0");
-  const month = (moscowDate.getUTCMonth() + 1).toString().padStart(2, "0");
-  const year = moscowDate.getUTCFullYear();
-  const hours = moscowDate.getUTCHours().toString().padStart(2, "0");
-  const minutes = moscowDate.getUTCMinutes().toString().padStart(2, "0");
-
-  switch (timeframe) {
-    case "30S":
-    case "1M":
-    case "30M":
-    case "1H":
-    case "4H":
-      return `${day}.${month} ${hours}:${minutes}`;
-    case "1D":
-      return `${day}.${month}.${year}`;
-  }
+  return formatChartPeriodLabel(unixSeconds, timeframe);
 }
 
 export function getPeriodKey(unixSeconds: number, timeframe: Timeframe): number {
-  switch (timeframe) {
-    case "30S":
-      return getStartOfIntradayInterval(unixSeconds, 30);
-    case "1M":
-      return getStartOfIntradayInterval(unixSeconds, 60);
-    case "30M":
-      return getStartOfIntradayInterval(unixSeconds, 30 * 60);
-    case "1H":
-      return getStartOfIntradayInterval(unixSeconds, 60 * 60);
-    case "4H":
-      return getStartOfIntradayInterval(unixSeconds, 4 * 60 * 60);
-    case "1D":
-      return getStartOfDay(unixSeconds);
-  }
+  const span = timeframe === "ALL" ? Number.POSITIVE_INFINITY : 0;
+  return bucketStart(unixSeconds, timeframe, span);
 }
 
 export function getPeriodBucket(unixSeconds: number, timeframe: Timeframe): number {

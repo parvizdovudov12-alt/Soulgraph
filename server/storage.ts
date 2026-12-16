@@ -12,6 +12,7 @@ import {
   type PortfolioTransaction,
   type StateData as DBStateData,
   type Subscription,
+  type PasswordResetRecord,
   type User,
   type UserProfile,
   type UserRelationship,
@@ -242,6 +243,10 @@ export interface IStorage {
   getUserBySessionToken(token: string): Promise<User | undefined>;
   createAuthSession(userId: string, expiresAt: Date): Promise<AuthSession>;
   deleteAuthSession(token: string): Promise<void>;
+  findUserByEmail(email: string): Promise<User | undefined>;
+  createPasswordResetToken(userId: string, tokenHash: string, expiresAt: Date): Promise<void>;
+  findPasswordResetToken(tokenHash: string): Promise<PasswordResetRecord | undefined>;
+  consumePasswordReset(tokenHash: string, passwordHash: string, now: Date): Promise<"ok" | "invalid">;
   createUser(user: InsertUser): Promise<User>;
   updateUserTokenName(userId: string, tokenName: string): Promise<User | undefined>;
   updateUserAvatar(userId: string, avatarUrl: string): Promise<User | undefined>;
@@ -301,6 +306,7 @@ export class MemStorage implements IStorage {
   private relationships = new Map<string, UserRelationship>();
   private authSessions = new Map<string, AuthSession>();
   private subscriptions = new Map<string, Subscription>();
+  private passwordResetTokens = new Map<string, PasswordResetRecord>();
 
   async getUser(id: string): Promise<User | undefined> {
     return this.users.get(id);
@@ -308,6 +314,11 @@ export class MemStorage implements IStorage {
 
   async getUserByEmail(email: string): Promise<User | undefined> {
     return Array.from(this.users.values()).find((user) => user.email === email);
+  }
+
+  async findUserByEmail(email: string): Promise<User | undefined> {
+    const normalized = email.trim().toLowerCase();
+    return Array.from(this.users.values()).find((user) => user.email?.trim().toLowerCase() === normalized);
   }
 
   async getUserByWalletAddress(walletAddress: string): Promise<User | undefined> {
@@ -344,6 +355,47 @@ export class MemStorage implements IStorage {
 
   async deleteAuthSession(token: string): Promise<void> {
     this.authSessions.delete(token);
+  }
+
+  async createPasswordResetToken(userId: string, tokenHash: string, expiresAt: Date): Promise<void> {
+    const now = new Date();
+    for (const token of Array.from(this.passwordResetTokens.values())) {
+      if (token.userId === userId && !token.usedAt) {
+        token.usedAt = now;
+      }
+    }
+    this.passwordResetTokens.set(tokenHash, {
+      id: randomUUID(),
+      userId,
+      tokenHash,
+      expiresAt,
+      usedAt: null,
+    });
+  }
+
+  async findPasswordResetToken(tokenHash: string): Promise<PasswordResetRecord | undefined> {
+    return this.passwordResetTokens.get(tokenHash);
+  }
+
+  async consumePasswordReset(tokenHash: string, passwordHash: string, now: Date): Promise<"ok" | "invalid"> {
+    const token = this.passwordResetTokens.get(tokenHash);
+    if (!token || token.usedAt || token.expiresAt.getTime() <= now.getTime()) {
+      return "invalid";
+    }
+
+    const user = this.users.get(token.userId);
+    if (!user) {
+      return "invalid";
+    }
+
+    token.usedAt = now;
+    this.users.set(user.id, { ...user, password: passwordHash });
+    for (const [sessionToken, session] of Array.from(this.authSessions.entries())) {
+      if (session.userId === user.id) {
+        this.authSessions.delete(sessionToken);
+      }
+    }
+    return "ok";
   }
 
   async createUser(insertUser: InsertUser): Promise<User> {
@@ -855,6 +907,18 @@ export class PostgresStorage implements IStorage {
       await client.query(`CREATE INDEX IF NOT EXISTS idx_auth_sessions_user_id ON auth_sessions (user_id)`);
       await client.query(`CREATE INDEX IF NOT EXISTS idx_auth_sessions_expires_at ON auth_sessions (expires_at)`);
       await client.query(`
+        CREATE TABLE IF NOT EXISTS password_reset_tokens (
+          id varchar PRIMARY KEY,
+          user_id varchar NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          token_hash text NOT NULL UNIQUE,
+          expires_at timestamp NOT NULL,
+          used_at timestamp,
+          created_at timestamp DEFAULT now()
+        )
+      `);
+      await client.query(`CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_user_id ON password_reset_tokens (user_id)`);
+      await client.query(`CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_expires_at ON password_reset_tokens (expires_at)`);
+      await client.query(`
         CREATE TABLE IF NOT EXISTS subscriptions (
           id varchar PRIMARY KEY,
           user_id varchar NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -950,6 +1014,13 @@ export class PostgresStorage implements IStorage {
     });
   }
 
+  async findUserByEmail(email: string): Promise<User | undefined> {
+    return withClient(async (client) => {
+      const result = await client.query("select * from users where lower(email) = lower($1) limit 1", [email.trim()]);
+      return result.rows[0] ? mapUser(result.rows[0]) : undefined;
+    });
+  }
+
   async getUserByWalletAddress(walletAddress: string): Promise<User | undefined> {
     return withClient(async (client) => {
       const result = await client.query("select * from users where wallet_address = $1 limit 1", [walletAddress]);
@@ -1001,6 +1072,78 @@ export class PostgresStorage implements IStorage {
   async deleteAuthSession(token: string): Promise<void> {
     await withClient(async (client) => {
       await client.query("delete from auth_sessions where token = $1", [token]);
+    });
+  }
+
+  async createPasswordResetToken(userId: string, tokenHash: string, expiresAt: Date): Promise<void> {
+    await withClient(async (client) => {
+      await client.query("begin");
+      try {
+        await client.query(
+          "update password_reset_tokens set used_at = now() where user_id = $1 and used_at is null",
+          [userId],
+        );
+        await client.query(
+          `insert into password_reset_tokens (id, user_id, token_hash, expires_at)
+           values ($1, $2, $3, $4)`,
+          [randomUUID(), userId, tokenHash, expiresAt],
+        );
+        await client.query("commit");
+      } catch (error) {
+        await client.query("rollback");
+        throw error;
+      }
+    });
+  }
+
+  async findPasswordResetToken(tokenHash: string): Promise<PasswordResetRecord | undefined> {
+    return withClient(async (client) => {
+      const result = await client.query(
+        "select * from password_reset_tokens where token_hash = $1 limit 1",
+        [tokenHash],
+      );
+      const row = result.rows[0];
+      if (!row) return undefined;
+      return {
+        id: row.id,
+        userId: row.user_id,
+        tokenHash: row.token_hash,
+        expiresAt: new Date(row.expires_at),
+        usedAt: row.used_at ? new Date(row.used_at) : null,
+      };
+    });
+  }
+
+  async consumePasswordReset(tokenHash: string, passwordHash: string, now: Date): Promise<"ok" | "invalid"> {
+    return withClient(async (client) => {
+      await client.query("begin");
+      try {
+        const updated = await client.query(
+          `update password_reset_tokens
+           set used_at = $2
+           where token_hash = $1 and used_at is null and expires_at > $2
+           returning user_id`,
+          [tokenHash, now],
+        );
+        if (updated.rowCount !== 1) {
+          await client.query("rollback");
+          return "invalid";
+        }
+
+        const userId = updated.rows[0].user_id as string;
+        const userUpdate = await client.query("update users set password = $2 where id = $1", [userId, passwordHash]);
+        if (userUpdate.rowCount !== 1) {
+          await client.query("rollback");
+          return "invalid";
+        }
+
+        await client.query("delete from auth_sessions where user_id = $1", [userId]);
+        await client.query("commit");
+        return "ok";
+      } catch (error) {
+        await client.query("rollback");
+        throw error;
+      }
     });
   }
 
