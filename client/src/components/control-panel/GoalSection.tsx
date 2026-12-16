@@ -26,11 +26,12 @@ interface GoalSectionProps {
   periodActionLabel: string;
   isExpanded: boolean;
   setIsExpanded: (value: (current: boolean) => boolean) => void;
-  aiCoachExpanded: boolean;
-  setAiCoachExpanded: (value: (current: boolean) => boolean) => void;
   aiGoalAnalysis: AiGoalAnalysisResult | null;
   isLoadingAiGoalAnalysis: boolean;
   aiGoalAnalysisError?: string | null;
+  onRunAiAnalysis: () => void;
+  eventCount: number;
+  onAddEvent: () => void;
   dailyTasks: DailyTask[];
   todayKey: string;
   draftTask: string;
@@ -62,11 +63,12 @@ export function GoalSection({
   periodActionLabel,
   isExpanded,
   setIsExpanded,
-  aiCoachExpanded,
-  setAiCoachExpanded,
   aiGoalAnalysis,
   isLoadingAiGoalAnalysis,
   aiGoalAnalysisError,
+  onRunAiAnalysis,
+  eventCount,
+  onAddEvent,
   dailyTasks,
   todayKey,
   draftTask,
@@ -128,6 +130,21 @@ export function GoalSection({
           {goal.trim()}
         </div>
       ) : null}
+
+      <AiCoachPanel
+        t={t}
+        hasGoal={hasGoal}
+        eventCount={eventCount}
+        onRunAiAnalysis={onRunAiAnalysis}
+        onAddEvent={onAddEvent}
+        onSetGoal={() => {
+          setIsExpanded(() => true);
+          setIsEditingGoal(true);
+        }}
+        aiGoalAnalysis={aiGoalAnalysis}
+        isLoadingAiGoalAnalysis={isLoadingAiGoalAnalysis}
+        aiGoalAnalysisError={aiGoalAnalysisError}
+      />
 
       {isExpanded ? (
         <>
@@ -210,17 +227,6 @@ export function GoalSection({
             </div>
           )}
         </div>
-      ) : null}
-
-      {hasGoal ? (
-        <AiCoachPanel
-          t={t}
-          isExpanded={aiCoachExpanded}
-          onToggle={() => setAiCoachExpanded((current) => !current)}
-          aiGoalAnalysis={aiGoalAnalysis}
-          isLoadingAiGoalAnalysis={isLoadingAiGoalAnalysis}
-          aiGoalAnalysisError={aiGoalAnalysisError}
-        />
       ) : null}
     </section>
   );
@@ -511,74 +517,150 @@ function GoalEntries({
 
 function AiCoachPanel({
   t,
-  isExpanded,
-  onToggle,
+  hasGoal,
+  eventCount,
+  onRunAiAnalysis,
+  onAddEvent,
+  onSetGoal,
   aiGoalAnalysis,
   isLoadingAiGoalAnalysis,
   aiGoalAnalysisError,
 }: {
   t: ControlPanelText;
-  isExpanded: boolean;
-  onToggle: () => void;
+  hasGoal: boolean;
+  eventCount: number;
+  onRunAiAnalysis: () => void;
+  onAddEvent: () => void;
+  onSetGoal: () => void;
   aiGoalAnalysis: AiGoalAnalysisResult | null;
   isLoadingAiGoalAnalysis: boolean;
   aiGoalAnalysisError?: string | null;
 }) {
+  const starterSteps = [t.aiStarter1, t.aiStarter2, t.aiStarter3];
+  const hasEvents = eventCount > 0;
+
   return (
-    <div className="mt-4 rounded-lg border border-[#36C98B]/20 bg-black/20 p-3">
-      <button
-        type="button"
-        onClick={onToggle}
-        className="flex w-full items-center justify-between gap-3 text-left"
-        data-testid="button-toggle-ai-coach"
-        aria-label={isExpanded ? t.collapse : t.expand}
-      >
-        <p className="text-xs font-medium uppercase tracking-wide text-[#8ef0bb]">{t.aiCoachShort}</p>
-        {isExpanded ? <ChevronUp className="h-4 w-4 text-[#8ef0bb]" /> : <ChevronDown className="h-4 w-4 text-[#8ef0bb]" />}
-      </button>
-      {isExpanded ? (
-        <>
-          {isLoadingAiGoalAnalysis ? (
-            <p className="mt-2 text-sm text-[#d7f7e3]">{t.aiLoading}</p>
-          ) : aiGoalAnalysis ? (
-            <div className="mt-3 space-y-3">
-              <p className="text-sm text-foreground">{aiGoalAnalysis.summary}</p>
-              <div className="rounded-md border border-white/8 bg-white/[0.02] p-3">
-                <p className="text-[11px] uppercase tracking-[0.16em] text-[#d7f7e3]">{t.focusArea}</p>
-                <p className="mt-1 text-sm font-medium text-white">{aiGoalAnalysis.focusArea}</p>
-              </div>
-              <div className="grid gap-3">
-                <AiList title={t.helpfulActions} tone="positive" items={aiGoalAnalysis.helpfulActions} />
-                <AiList title={t.mistakes} tone="negative" items={aiGoalAnalysis.mistakes} />
-                <AiList title={t.nextSteps} tone="primary" items={aiGoalAnalysis.nextSteps} />
-              </div>
-              <div className="rounded-md border border-white/8 bg-white/[0.02] p-3">
-                <p className="text-[11px] uppercase tracking-[0.16em] text-[#d7f7e3]">{t.encouragement}</p>
-                <p className="mt-1 text-sm text-foreground">{aiGoalAnalysis.encouragement}</p>
-              </div>
-            </div>
+    <div className="mt-4 rounded-lg border border-[#36C98B]/25 bg-black/25 p-3" data-testid="ai-analysis-panel">
+      <p className="text-xs font-semibold uppercase tracking-wide text-[#8ef0bb]">{t.aiCoach}</p>
+      <p className="mt-1 text-xs leading-relaxed text-[#d7f7e3]">{t.aiAnalyzeHint}</p>
+
+      {!hasGoal ? (
+        <div className="mt-3 space-y-3" data-testid="ai-no-goal">
+          <p className="text-sm leading-relaxed text-[#e8fff1]">{t.aiSetGoalHint}</p>
+          <Button
+            type="button"
+            size="sm"
+            className="bg-[#36C98B] text-[#042117] hover:bg-[#36C98B]/90"
+            onClick={onSetGoal}
+            data-testid="button-ai-set-goal"
+          >
+            <Target className="mr-1.5 h-4 w-4" />
+            {languageSafeSetGoal(t.setGoal, false)}
+          </Button>
+        </div>
+      ) : !hasEvents ? (
+        <div className="mt-3 space-y-3" data-testid="ai-no-events">
+          <p className="text-sm leading-relaxed text-[#e8fff1]">{t.aiNoEventsHint}</p>
+          <StarterSteps title={t.nextSteps} steps={starterSteps} />
+          <Button
+            type="button"
+            size="sm"
+            className="bg-[#36C98B] text-[#042117] hover:bg-[#36C98B]/90"
+            onClick={onAddEvent}
+            data-testid="button-ai-add-event"
+          >
+            {t.aiAddEvent}
+          </Button>
+        </div>
+      ) : (
+        <Button
+          type="button"
+          size="sm"
+          className="mt-3 bg-[#36C98B] text-[#042117] hover:bg-[#36C98B]/90"
+          onClick={onRunAiAnalysis}
+          disabled={isLoadingAiGoalAnalysis}
+          data-testid="button-run-ai-analysis"
+        >
+          {isLoadingAiGoalAnalysis ? t.aiLoading : t.aiAnalyze}
+        </Button>
+      )}
+
+      {hasGoal && hasEvents && aiGoalAnalysisError ? (
+        <p className="mt-3 rounded-md border border-white/10 bg-white/5 p-3 text-sm leading-relaxed text-[#e8fff1]" data-testid="ai-analysis-error">
+          {aiGoalAnalysisError}
+        </p>
+      ) : null}
+
+      {hasGoal && hasEvents && aiGoalAnalysis ? (
+        <div className="mt-3 space-y-3" data-testid="ai-analysis-results">
+          <p className="text-sm leading-relaxed text-white">{aiGoalAnalysis.summary}</p>
+          {aiGoalAnalysis.toward.length === 0 ? (
+            <p className="rounded-md border border-white/10 bg-white/5 p-3 text-sm leading-relaxed text-[#e8fff1]" data-testid="ai-no-toward">
+              {t.aiNoToward}
+            </p>
           ) : (
-            <p className="mt-2 text-sm text-[#d7f7e3]">{aiGoalAnalysisError || t.aiUnavailable}</p>
+            <DirectionList
+              title={t.aiCloser}
+              tone="positive"
+              items={aiGoalAnalysis.toward}
+              testId="ai-toward-list"
+            />
           )}
-        </>
+          {aiGoalAnalysis.away.length > 0 ? (
+            <DirectionList
+              title={t.aiFurther}
+              tone="negative"
+              items={aiGoalAnalysis.away}
+              testId="ai-away-list"
+            />
+          ) : null}
+          {aiGoalAnalysis.suggestions.length > 0 ? (
+            <StarterSteps title={t.nextSteps} steps={aiGoalAnalysis.suggestions} />
+          ) : null}
+        </div>
       ) : null}
     </div>
   );
 }
 
-function AiList({ title, tone, items }: { title: string; tone: "positive" | "negative" | "primary"; items: string[] }) {
-  const toneClasses = {
-    positive: "border-positive/20 bg-positive/5 text-positive",
-    negative: "border-negative/20 bg-negative/5 text-negative",
-    primary: "border-primary/20 bg-primary/5 text-primary",
-  };
+function StarterSteps({ title, steps }: { title: string; steps: string[] }) {
+  return (
+    <div className="rounded-md border border-primary/25 bg-primary/10 p-3" data-testid="ai-suggestions">
+      <p className="text-xs font-semibold uppercase tracking-wide text-primary">{title}</p>
+      <ul className="mt-2 space-y-1.5 text-sm text-foreground">
+        {steps.map((item) => <li key={item}>{item}</li>)}
+      </ul>
+    </div>
+  );
+}
+
+function DirectionList({
+  title,
+  tone,
+  items,
+  testId,
+}: {
+  title: string;
+  tone: "positive" | "negative";
+  items: AiGoalAnalysisResult["toward"];
+  testId: string;
+}) {
+  const toneClasses = tone === "positive"
+    ? "border-positive/30 bg-positive/10 text-positive"
+    : "border-negative/30 bg-negative/10 text-negative";
+  const itemClasses = tone === "positive" ? "border-positive/20 text-positive" : "border-negative/20 text-negative";
 
   return (
-    <div className={`rounded-md border p-3 ${toneClasses[tone]}`}>
-      <p className="text-xs font-medium uppercase tracking-wide">{title}</p>
-      <ul className="mt-2 space-y-1.5 text-sm text-foreground">
-        {items.length > 0 ? items.map((item) => <li key={item}>- {item}</li>) : <li>-</li>}
-      </ul>
+    <div className={`rounded-md border p-3 ${toneClasses}`} data-testid={testId}>
+      <p className="text-xs font-semibold uppercase tracking-wide">{title}</p>
+      <div className="mt-2 space-y-2">
+        {items.map((item) => (
+          <div key={item.eventId} className={`rounded-md border bg-black/25 p-2 ${itemClasses}`} data-testid={`${testId}-${item.eventId}`}>
+            <p className="text-sm font-semibold">{item.title}</p>
+            <p className="mt-1 text-xs leading-relaxed text-[#e8fff1]">{item.explanation}</p>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

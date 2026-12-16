@@ -9,7 +9,7 @@ import bcrypt from "bcryptjs";
 import { randomBytes } from "crypto";
 import type { Response } from "express";
 import "./types";
-import { analyzeGoalWithAi } from "./goalAi";
+import { createGoalAnalysisHandler } from "./goalAnalysisHandler";
 import { registerTelegramStarsPaymentRoutes, userHasActivePremium } from "./payments/telegramStars";
 import { buildTwoFactorSetup, generateTwoFactorSecret, verifyTwoFactorCode } from "./twoFactor";
 
@@ -1077,63 +1077,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/goal-analysis/ai", async (req, res) => {
-    try {
-      if (!req.session.userId) {
-        return res.status(401).json({ message: "Not authenticated" });
-      }
+  app.post("/api/goal-analysis/ai", createGoalAnalysisHandler({
+    loadUserGoalContext: async (userId) => {
+      const [profile, events, hasPremium] = await Promise.all([
+        storage.getUserProfile(userId),
+        storage.getUserNewsEvents(userId),
+        userHasActivePremium(storage, userId),
+      ]);
 
-      const goal = typeof req.body?.goal === "string" ? req.body.goal.trim() : "";
-      const timeframe = typeof req.body?.timeframe === "string" ? req.body.timeframe : "1D";
-      const language = req.body?.language === "en" ? "en" : "ru";
-      const events = Array.isArray(req.body?.events) ? req.body.events : [];
-
-      if (!goal) {
-        return res.status(400).json({ message: "Goal is required" });
-      }
-
-      if (goal.length > 500) {
-        return res.status(400).json({ message: "Goal is too long" });
-      }
-
-      if (!(await userHasActivePremium(storage, req.session.userId))) {
-        return res.status(402).json({ message: "Premium is required for AI goal analysis" });
-      }
-
-      if (!["30S", "1M", "30M", "1H", "4H", "1D"].includes(timeframe)) {
-        return res.status(400).json({ message: "Invalid timeframe" });
-      }
-
-      const safeEvents = events
-        .map((event: any) => ({
-          id: typeof event?.id === "string" ? event.id : undefined,
-          time: Number(event?.time),
-          type: event?.type === "negative" ? "negative" : "positive",
-          text: typeof event?.text === "string" ? event.text.slice(0, 400) : "",
-          impact: {
-            mental: Number(event?.impact?.mental ?? 0),
-            physical: Number(event?.impact?.physical ?? 0),
-            moral: Number(event?.impact?.moral ?? 0),
-            financial: Number(event?.impact?.financial ?? 0),
-          },
-        }))
-        .filter((event: { time: number; text: string }) => Number.isFinite(event.time) && event.text.trim().length > 0);
-
-      const analysis = await analyzeGoalWithAi({
-        goal,
-        timeframe,
-        language,
-        events: safeEvents,
-      });
-
-      res.json(analysis);
-    } catch (error) {
-      console.error("AI goal analysis error:", error);
-      res.status(500).json({
-        message: error instanceof Error ? error.message : "Failed to generate AI analysis",
-      });
-    }
-  });
+      return {
+        hasPremium,
+        goal: profile?.goal ?? null,
+        events: events.map((event) => ({
+          id: event.id,
+          time: event.time,
+          type: event.type,
+          text: event.text,
+          impactMental: event.impactMental,
+          impactPhysical: event.impactPhysical,
+          impactMoral: event.impactMoral,
+          impactFinancial: event.impactFinancial,
+        })),
+      };
+    },
+  }));
 
   // Follow a user
   app.post("/api/social/follow", async (req, res) => {

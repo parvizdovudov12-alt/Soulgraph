@@ -21,6 +21,7 @@ function clamp(value: number, min: number, max: number) {
 export default function ControlPanel({
   visibleStates,
   currentValues,
+  news,
   onToggleState,
   onAddPositiveNews,
   onAddNegativeNews,
@@ -41,6 +42,7 @@ export default function ControlPanel({
   aiGoalAnalysis,
   isLoadingAiGoalAnalysis,
   aiGoalAnalysisError,
+  onRunAiAnalysis,
   analysisTimeframe,
   levelProgress,
   dailyTasks,
@@ -65,7 +67,6 @@ export default function ControlPanel({
   const [activeFocusZone, setActiveFocusZone] = useState<FocusZone>(null);
   const [profileExpanded, setProfileExpanded] = useState(false);
   const [goalSectionExpanded, setGoalSectionExpanded] = useState(true);
-  const [aiCoachExpanded, setAiCoachExpanded] = useState(false);
 
   const t = useMemo(() => getControlPanelText(language, Boolean(goal.trim())), [goal, language]);
   const twoFactor = useTwoFactor(twoFactorEnabled, t);
@@ -152,11 +153,12 @@ export default function ControlPanel({
           periodActionLabel={periodActionLabel}
           isExpanded={goalSectionExpanded}
           setIsExpanded={setGoalSectionExpanded}
-          aiCoachExpanded={aiCoachExpanded}
-          setAiCoachExpanded={setAiCoachExpanded}
           aiGoalAnalysis={aiGoalAnalysis}
           isLoadingAiGoalAnalysis={isLoadingAiGoalAnalysis}
           aiGoalAnalysisError={aiGoalAnalysisError}
+          onRunAiAnalysis={onRunAiAnalysis}
+          eventCount={Array.isArray(news) ? news.length : 0}
+          onAddEvent={onAddPositiveNews}
           dailyTasks={dailyTasks}
           todayKey={todayKey}
           draftTask={draftTask}
