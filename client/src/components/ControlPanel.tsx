@@ -14,10 +14,6 @@ import { useTwoFactor } from "./control-panel/useTwoFactor";
 import type { ControlPanelProps, FocusZone, StateItem } from "./control-panel/types";
 export type { AiGoalAnalysisResult } from "./control-panel/types";
 
-function clamp(value: number, min: number, max: number) {
-  return Math.min(max, Math.max(min, value));
-}
-
 export default function ControlPanel({
   visibleStates,
   currentValues,
@@ -39,6 +35,8 @@ export default function ControlPanel({
   onProfileSave,
   isSavingProfile,
   goalAnalysis,
+  goalMomentum,
+  openGoalEditorToken = 0,
   aiGoalAnalysis,
   isLoadingAiGoalAnalysis,
   aiGoalAnalysisError,
@@ -83,6 +81,19 @@ export default function ControlPanel({
     setDraftBio(profileBio ?? "");
   }, [profileBio]);
 
+  useEffect(() => {
+    if (!openGoalEditorToken) {
+      return;
+    }
+
+    setGoalSectionExpanded(true);
+    setIsEditingGoal(true);
+    const frame = requestAnimationFrame(() => {
+      document.getElementById("goal-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [openGoalEditorToken]);
+
   const periodActionLabel = useMemo(
     () => getPeriodActionLabel(analysisTimeframe, language),
     [analysisTimeframe, language],
@@ -98,7 +109,6 @@ export default function ControlPanel({
     [t.energy, t.finance, t.focus, t.relationships],
   );
 
-  const goalProgress = clamp(Math.round(52 + (goalAnalysis?.stateScore ?? 0) * 18), 0, 100);
   const humanState = {
     mental: currentValues.mental > 0 ? "good" : "bad",
     spiritual: currentValues.moral > 0 ? "good" : "bad",
@@ -131,10 +141,6 @@ export default function ControlPanel({
           />
         ) : null}
 
-        <LevelSection t={t} levelProgress={levelProgress} />
-
-        <PremiumSection isAuthenticated={isAuthenticated} />
-
         <GoalSection
           t={t}
           goal={goal}
@@ -147,7 +153,7 @@ export default function ControlPanel({
           onGoalComplete={onGoalComplete}
           isGoalCompleted={isGoalCompleted}
           goalAnalysis={goalAnalysis}
-          goalProgress={goalProgress}
+          goalMomentum={goalMomentum}
           showAnalysis={showAnalysis}
           setShowAnalysis={setShowAnalysis}
           periodActionLabel={periodActionLabel}
@@ -171,6 +177,10 @@ export default function ControlPanel({
           onToggleDailyTaskPin={onToggleDailyTaskPin}
           onReorderDailyTasks={onReorderDailyTasks}
         />
+
+        <LevelSection t={t} levelProgress={levelProgress} />
+
+        <PremiumSection isAuthenticated={isAuthenticated} />
 
         <EventsSection
           t={t}

@@ -1,5 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import type { Timeframe } from "@/lib/dateUtils";
+import type { GoalMomentum } from "@shared/goalMomentum";
 import type { GoalAnalysisResult } from "@/lib/goalCoach";
 import type { DailyTask, TaskImpact } from "@/lib/localDashboardState";
 import type { LevelProgress } from "@/lib/levelSystem";
@@ -50,6 +51,8 @@ export interface ControlPanelProps {
   onProfileSave: (profile: { displayName: string; bio: string }) => void;
   isSavingProfile: boolean;
   goalAnalysis: GoalAnalysisResult | null;
+  goalMomentum: GoalMomentum;
+  openGoalEditorToken?: number;
   aiGoalAnalysis: AiGoalAnalysisResult | null;
   isLoadingAiGoalAnalysis: boolean;
   aiGoalAnalysisError?: string | null;

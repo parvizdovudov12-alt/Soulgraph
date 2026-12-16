@@ -11,7 +11,7 @@ import {
 } from "lightweight-charts";
 import NewsPopup from "./NewsPopup";
 import ChartTooltip from "./ChartTooltip";
-import { formatPeriodLabel, getPeriodKey, timeframeToSeconds, type Timeframe } from "@/lib/dateUtils";
+import { formatPeriodLabel, getPeriodKey, type Timeframe } from "@/lib/dateUtils";
 import { useLanguage } from "@/lib/i18n";
 import { Expand, Minus, Plus } from "lucide-react";
 
@@ -210,7 +210,7 @@ function buildAggregatePoint(
   }
 
   const open = index > 0 ? aggregateValue(sourceData[index - 1], weights) : close;
-  const spread = Math.max(Math.abs(close - open) * 0.3, syntheticSeries ? 0.06 : 0.32);
+  const spread = syntheticSeries ? 0 : Math.max(Math.abs(close - open) * 0.3, 0.32);
 
   return {
     time: point.time,
@@ -307,32 +307,13 @@ function buildRenderableData(input: StateData[], timeframe: Timeframe, weights: 
       financial: 0,
     } as StateData);
 
-  const windowSize = timeframeToSeconds(timeframe);
-  const pointsByTimeframe: Record<Timeframe, number> = {
-    "30S": 80,
-    "1M": 60,
-    "30M": 48,
-    "1H": 48,
-    "4H": 42,
-    "1D": 40,
-  };
-  const points = pointsByTimeframe[timeframe];
-  const step = Math.max(Math.floor(windowSize / points), 60 * 60);
   const endTime = source.time as number;
-  const startTime = endTime - step * (points - 1);
+  const startTime = endTime - 24 * 60 * 60;
 
-  const amplitude = 0.38;
-
-  return Array.from({ length: points }, (_, index) => {
-    const phase = (index / Math.max(points - 1, 1)) * Math.PI * 2;
-    return {
-      time: (startTime + step * index) as Time,
-      mental: source.mental + Math.sin(phase) * amplitude,
-      physical: source.physical + Math.cos(phase * 0.8) * amplitude * 0.75,
-      moral: source.moral + Math.sin(phase * 1.25) * amplitude * 0.55,
-      financial: source.financial + Math.cos(phase * 1.15) * amplitude * 0.92,
-    };
-  });
+  return [
+    { ...source, time: startTime as Time },
+    { ...source, time: endTime as Time },
+  ];
 }
 
 function aggregateCandlesByTimeframe(input: StateData[], timeframe: Timeframe, weights: LifeChartProps["weights"]): StateData[] {
@@ -454,9 +435,42 @@ export default function LifeChart({
     financial: null,
   });
   const plottedDataRef = useRef<StateData[]>([]);
+  const fitChartRef = useRef<() => void>(() => {});
   const previousWeightsRef = useRef<LifeChartProps["weights"] | null>(null);
   const previousChartTypeRef = useRef<LifeChartProps["chartType"] | null>(null);
   const newsRef = useRef(news);
+  fitChartRef.current = () => {
+    const chart = chartRef.current;
+    const series = seriesRef.current.aggregate;
+    const points = plottedDataRef.current;
+    const width = chartContainerRef.current?.clientWidth ?? 0;
+    if (!chart || !series || points.length === 0 || width <= 0) return;
+
+    const values = points.map((point) => aggregateValue(point, weights));
+    const min = Math.min(...values);
+    const max = Math.max(...values);
+    const timeScale = chart.timeScale();
+    const priceScale = series.priceScale?.();
+
+    try {
+      if (min === 0 && max === 0) {
+        priceScale?.applyOptions?.({ autoScale: false });
+        priceScale?.setVisibleRange?.({ from: -20, to: 20 });
+        timeScale.applyOptions({ barSpacing: 24, rightOffset: 1 });
+        timeScale.fitContent();
+        return;
+      }
+
+      const pad = Math.max(1.5, (max - min) * 0.2);
+      priceScale?.applyOptions?.({ autoScale: false });
+      priceScale?.setVisibleRange?.({ from: min - pad, to: max + pad });
+      const spacing = Math.min(40, Math.max(8, Math.floor((width - 28) / points.length)));
+      timeScale.applyOptions({ barSpacing: spacing, rightOffset: 1, minBarSpacing: 4 });
+      timeScale.fitContent();
+    } catch {
+      timeScale.fitContent();
+    }
+  };
   const [, setChartFrame] = useState(0);
   const [selectedNews, setSelectedNews] = useState<NewsEvent[]>([]);
   const [popupPosition, setPopupPosition] = useState({ x: 0, y: 0 });
@@ -767,6 +781,7 @@ export default function LifeChart({
       if (entries.length === 0 || entries[0].target !== chartContainerRef.current) return;
       const { width, height } = entries[0].contentRect;
       chart.applyOptions({ width, height });
+      fitChartRef.current();
       requestMarkerFrame();
     });
 
@@ -1013,18 +1028,7 @@ export default function LifeChart({
     previousChartTypeRef.current = chartType;
 
     requestAnimationFrame(() => {
-      if (!chartRef.current) return;
-
-      try {
-        if (currentVisibleRange) {
-          chartRef.current.timeScale().setVisibleLogicalRange(currentVisibleRange);
-        } else {
-          applyVisibleTimeframe();
-        }
-      } catch {
-        chartRef.current.timeScale().fitContent();
-      }
-
+      fitChartRef.current();
       requestMarkerFrame(2);
     });
   }, [renderableData, weights, chartType, timeframe]);
@@ -1074,6 +1078,22 @@ export default function LifeChart({
   const renderNewsMarkers = () => {
     if (!chartRef.current || plottedDataRef.current.length === 0) return null;
 
+    const markerCoordinates = chartNews.map((event) => {
+      const eventTime = event.time as number;
+      const price =
+        plottedDataRef.current.find((point) => point.time === event.time) ??
+        plottedDataRef.current.reduce((nearest, point) => (
+          Math.abs((point.time as number) - eventTime) < Math.abs((nearest.time as number) - eventTime) ? point : nearest
+        ), plottedDataRef.current[0]);
+      if (!price) return null;
+      const coordinate = chartRef.current?.timeScale().timeToCoordinate(price.time);
+      return coordinate === null || coordinate === undefined ? null : coordinate;
+    });
+    const stackIndex = markerCoordinates.map((coordinate, index) => {
+      if (coordinate === null) return 0;
+      return markerCoordinates.slice(0, index).filter((previous) => previous !== null && Math.abs(previous - coordinate) < 30).length;
+    });
+
     return chartNews.map((event, index) => {
       const eventTime = event.time as number;
       const price =
@@ -1091,7 +1111,7 @@ export default function LifeChart({
 
       const isPositive = event.type === "positive";
       const groupedCount = event.groupedEvents?.length ?? 1;
-      const yOffset = -34 - Math.min(groupedCount - 1, 3) * 4;
+      const yOffset = -34 - Math.min(groupedCount - 1, 3) * 4 - stackIndex[index] * 30;
       const top = Math.max(18, priceCoordinate + yOffset);
       const stickerLabel = groupedCount > 1 ? String(groupedCount) : buildEventStickerLabel(event, language);
       const direction = markerGoalDirection(event, towardIds, awayIds);
@@ -1222,8 +1242,6 @@ export default function LifeChart({
           live: "Онлайн",
           indexLabel: "индекс",
           aggregate: "Сводный курс по всем зонам",
-          empty: "Добавь первое событие, чтобы график начал накапливать реальную динамику.",
-          hint: "Нажми на точку события, чтобы открыть запись. 30с/1м/30м/1ч/4ч/1Д задают размер свечи.",
         }
       : {
           stateDynamics: "State dynamics",
@@ -1242,12 +1260,10 @@ export default function LifeChart({
           live: "Live",
           indexLabel: "index",
           aggregate: "Combined direction across all areas",
-          empty: "Add the first event so the chart can start building real movement.",
-          hint: "Tap an event point to open its entry. 30s/1m/30m/1h/4h/1D set the candle size.",
         };
 
   return (
-    <div className="flex h-[72vh] min-h-[430px] max-h-[680px] flex-col overflow-hidden rounded-sm border border-white/10 bg-black shadow-[0_18px_70px_rgba(0,0,0,0.48),inset_0_1px_0_rgba(255,255,255,0.045)] sm:min-h-[560px] lg:h-full lg:min-h-0 lg:max-h-none">
+    <div className="flex h-[46vh] min-h-[280px] max-h-[680px] flex-col overflow-hidden rounded-sm border border-white/10 bg-black shadow-[0_18px_70px_rgba(0,0,0,0.48),inset_0_1px_0_rgba(255,255,255,0.045)] sm:h-[56vh] sm:min-h-[420px] lg:h-full lg:min-h-0 lg:max-h-none">
       <div className="flex h-9 shrink-0 items-center justify-between border-b border-white/10 bg-black px-2 text-[12px] font-semibold text-[#8a94a6] sm:h-10 sm:px-3">
         <div className="relative flex h-full items-center text-white">
           <span>{copy.chartTab}</span>
@@ -1346,8 +1362,8 @@ export default function LifeChart({
         <div className="w-max whitespace-nowrap">
           <span>{tokenName} · {activeTimeframeLabel} · SoulGraph </span>
           <span className="ml-2 text-[#9aa4b2]">{copy.ohlcOpen}</span> <span className="text-white/85">{aggregateStats.open.toFixed(2)}</span>
-          <span className="ml-2 text-[#9aa4b2]">{copy.ohlcHigh}</span> <span className="text-[#22AB94]">{aggregateStats.max.toFixed(2)}</span>
-          <span className="ml-2 text-[#9aa4b2]">{copy.ohlcLow}</span> <span className="text-[#F23645]">{aggregateStats.min.toFixed(2)}</span>
+          <span className="ml-2 text-[#9aa4b2]">{copy.ohlcHigh}</span> <span className={aggregateStats.max > 0 ? "text-[#22AB94]" : "text-white/85"}>{aggregateStats.max.toFixed(2)}</span>
+          <span className="ml-2 text-[#9aa4b2]">{copy.ohlcLow}</span> <span className={aggregateStats.min < 0 ? "text-[#F23645]" : "text-white/85"}>{aggregateStats.min.toFixed(2)}</span>
           <span className="ml-2 text-[#9aa4b2]">{copy.ohlcClose}</span>{" "}
           <span className={changeIsPositive ? "text-[#22AB94]" : "text-[#F23645]"}>{aggregateStats.close.toFixed(2)}</span>
         </div>
@@ -1361,12 +1377,14 @@ export default function LifeChart({
           data-testid="chart-container"
         />
 
+        {chartNews.length > 0 ? (
         <div className="pointer-events-none absolute bottom-7 left-0 right-0 z-10 hidden h-[20%] opacity-75 md:block">
           <div className="absolute left-3 top-0 text-[11px] text-[#8a94a6]">
             {copy.volume} <span className={changeIsPositive ? "text-[#22AB94]" : "text-[#F23645]"}>{latestVolume.toFixed(2)}</span>
           </div>
           <div className="absolute inset-x-0 bottom-0 top-5">{renderVolumeBars()}</div>
         </div>
+        ) : null}
 
         <div className="pointer-events-none absolute inset-0 z-10">
           <div className="pointer-events-none relative h-full w-full">{renderNewsMarkers()}</div>
@@ -1381,12 +1399,6 @@ export default function LifeChart({
             <span className="text-[#FF5D68]">{language === "ru" ? "Красная обводка — дальше от цели" : "Red ring — further from the goal"}</span>
           </div>
         ) : null}
-
-        {chartNews.length === 0 && (
-          <div className="pointer-events-none absolute left-2 right-2 top-2 rounded border border-white/10 bg-black/80 px-2 py-1.5 text-[11px] text-[#b8c0cc] backdrop-blur-sm sm:left-4 sm:right-auto sm:top-4 sm:rounded-full sm:px-3 sm:text-xs">
-            {copy.empty}
-          </div>
-        )}
       </div>
 
       <ChartTooltip event={tooltipEvent} position={tooltipPosition} />

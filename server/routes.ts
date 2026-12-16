@@ -19,6 +19,12 @@ const pendingTwoFactorSetup = new Map<string, { secret: string; expiresAt: numbe
 const pendingLoginChallenges = new Map<string, { userId: string; expiresAt: number }>();
 const authCookieName = "soulgraph_auth";
 const authCookieMaxAge = 1000 * 60 * 60 * 24 * 30;
+const dummyPasswordHashPromise = bcrypt.hash("soulgraph-login-timing", 10);
+
+async function rejectUnknownLogin(password: string, res: Response) {
+  await bcrypt.compare(password, await dummyPasswordHashPromise);
+  return res.status(401).json({ message: "Invalid email or password" });
+}
 const allowedAvatarMimePrefixes = ["data:image/png", "data:image/jpeg", "data:image/webp", "data:image/gif"];
 const twoFactorChallengeTtlMs = 1000 * 60 * 10;
 const uuidLikePattern = /^[a-zA-Z0-9_-]{8,80}$/;
@@ -179,7 +185,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Find user by email
       const user = await storage.getUserByEmail(validatedData.email);
       if (!user || !user.password) {
-        return res.status(401).json({ message: "Invalid email or password" });
+        return rejectUnknownLogin(validatedData.password, res);
       }
 
       // Verify password

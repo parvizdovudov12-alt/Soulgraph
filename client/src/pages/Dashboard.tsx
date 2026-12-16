@@ -13,6 +13,12 @@ import LanguageSwitcher from "@/components/LanguageSwitcher";
 import type { NewsEvent as DBNewsEvent, UserProfile } from "@shared/schema";
 import type { Timeframe } from "@/lib/dateUtils";
 import { timeframeToSeconds } from "@/lib/dateUtils";
+import { eventsInRecentWindow, momentumFromAnalysis } from "@shared/goalMomentum";
+import { computeLifePulse } from "@shared/lifePulse";
+import type { QuickEventPreset } from "@shared/quickEvents";
+import { LifePulseBar } from "@/components/LifePulseBar";
+import { QuickLogBar } from "@/components/QuickLogBar";
+import { WelcomeCard } from "@/components/WelcomeCard";
 import { analyzeGoalProgress } from "@/lib/goalCoach";
 import { useLanguage } from "@/lib/i18n";
 import { calculateLevelProgress } from "@/lib/levelSystem";
@@ -75,6 +81,7 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
     financial: 0,
   });
   const [overdueCheckKey, setOverdueCheckKey] = useState<string | null>(null);
+  const [goalEditorToken, setGoalEditorToken] = useState(0);
 
   const t =
     language === "ru"
@@ -346,6 +353,26 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
   }, [newsEvents, timeframe]);
 
   const goalAnalysis = useMemo(() => analyzeGoalProgress(effectiveGoal, analysisEvents, language), [effectiveGoal, analysisEvents, language]);
+  const lifePulse = useMemo(
+    () => computeLifePulse(effectiveDbNewsEvents.map((event) => ({ time: event.time, type: event.type }))),
+    [effectiveDbNewsEvents],
+  );
+  const goalMomentum = useMemo(() => {
+    const source: NewsEvent[] = effectiveDbNewsEvents.map((event) => ({
+      id: event.id,
+      time: Number(event.time) as NewsEvent["time"],
+      type: event.type === "negative" ? "negative" : "positive",
+      text: event.text,
+      impact: {
+        mental: event.impactMental,
+        physical: event.impactPhysical,
+        moral: event.impactMoral,
+        financial: event.impactFinancial,
+      },
+    }));
+    const recent = eventsInRecentWindow(source, Math.floor(Date.now() / 1000));
+    return momentumFromAnalysis(analyzeGoalProgress(effectiveGoal, recent, language));
+  }, [effectiveDbNewsEvents, effectiveGoal, language]);
   const goalHighlights = useMemo(() => ({
     towardIds: aiGoalAnalysis?.toward.map((item) => item.eventId) ?? [],
     awayIds: aiGoalAnalysis?.away.map((item) => item.eventId) ?? [],
@@ -636,6 +663,20 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
     createNewsEventMutation.mutate({ ...data, type: newsModalType });
   };
 
+  const handleQuickEvent = (preset: QuickEventPreset) => {
+    const text = preset.text[language];
+    createNewsEventMutation.mutate({
+      type: preset.type,
+      time: Math.floor(Date.now() / 1000),
+      text,
+      impact: preset.impact,
+    });
+    toast({
+      title: language === "ru" ? "Событие записано" : "Event logged",
+      description: text,
+    });
+  };
+
   const handleAddDailyTask = () => {
     const text = draftTask.trim();
     if (!text) return;
@@ -869,7 +910,20 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
       </header>
 
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-0 lg:overflow-hidden lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_23rem]">
-        <div className="min-h-0 min-w-0 px-1 pb-2 pt-1 md:px-2 md:pb-3 md:pt-2 lg:pb-2">
+        <div className="flex min-h-0 min-w-0 flex-col gap-2 px-1 pb-2 pt-1 md:px-2 md:pb-3 md:pt-2 lg:pb-2">
+          <LifePulseBar pulse={lifePulse} />
+          {newsEvents.length === 0 ? (
+            <WelcomeCard
+              hasGoal={Boolean(effectiveGoal.trim())}
+              onSetGoal={() => setGoalEditorToken((current) => current + 1)}
+              onCustomEvent={() => {
+                setNewsModalType("positive");
+                setNewsModalOpen(true);
+              }}
+            />
+          ) : null}
+          <QuickLogBar onLog={handleQuickEvent} disabled={createNewsEventMutation.isPending} />
+          <div className="min-h-0 lg:flex-1">
           <LifeChart
             data={stateData}
             visibleStates={visibleStates}
@@ -884,6 +938,7 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
             onDeleteAllDayEvents={handleDeleteAllDayEvents}
             isDeletingMultiple={deleteMultipleEventsMutation.isPending}
           />
+          </div>
         </div>
 
         <ControlPanel
@@ -914,6 +969,8 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
           onProfileSave={(profileData) => saveProfileMutation.mutate(profileData)}
           isSavingProfile={saveProfileMutation.isPending}
           goalAnalysis={goalAnalysis}
+          goalMomentum={goalMomentum}
+          openGoalEditorToken={goalEditorToken}
           aiGoalAnalysis={aiGoalAnalysis}
           isLoadingAiGoalAnalysis={aiGoalAnalysisMutation.isPending}
           aiGoalAnalysisError={aiGoalAnalysisError}

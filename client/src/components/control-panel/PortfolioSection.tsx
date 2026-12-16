@@ -171,6 +171,7 @@ function buildPortfolioUsdCandles(points: PortfolioTransaction[]): PortfolioCand
 }
 
 function PortfolioCandlestickChart({ candles, profitLabel, lossLabel }: { candles: PortfolioCandle[]; profitLabel: string; lossLabel: string }) {
+  const { language } = useLanguage();
   const [activeCandleId, setActiveCandleId] = useState<string | null>(null);
   const width = 300;
   const height = 124;
@@ -218,7 +219,7 @@ function PortfolioCandlestickChart({ candles, profitLabel, lossLabel }: { candle
       })}
       {visibleCandles.length === 0 ? (
         <text x={width / 2} y={height / 2} fill="rgba(255,255,255,0.35)" fontSize="9" textAnchor="middle">
-          No data
+          {language === "ru" ? "Нет данных" : "No data"}
         </text>
       ) : null}
       {visibleCandles.length ? (
