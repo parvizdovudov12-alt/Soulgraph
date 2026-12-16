@@ -12,15 +12,20 @@ export type VisibleStates = Record<StateKey, boolean>;
 
 export type FocusZone = "mental" | "spiritual" | "financial" | "physical" | null;
 
+export interface AiGoalDirectionItem {
+  eventId: string;
+  title: string;
+  explanation: string;
+}
+
 export interface AiGoalAnalysisResult {
   summary: string;
-  helpfulActions: string[];
-  mistakes: string[];
-  nextSteps: string[];
-  focusArea: string;
-  encouragement: string;
+  toward: AiGoalDirectionItem[];
+  away: AiGoalDirectionItem[];
+  suggestions: string[];
   model: string;
   generatedAt: string;
+  cached?: boolean;
 }
 
 export interface ControlPanelProps {
@@ -48,6 +53,7 @@ export interface ControlPanelProps {
   aiGoalAnalysis: AiGoalAnalysisResult | null;
   isLoadingAiGoalAnalysis: boolean;
   aiGoalAnalysisError?: string | null;
+  onRunAiAnalysis: () => void;
   analysisPeriodLabel: string;
   analysisTimeframe: Timeframe;
   levelProgress: LevelProgress;
@@ -119,14 +125,14 @@ export interface ControlPanelText {
   goalBeacon: string;
   eventsHint: string;
   aiCoach: string;
-  aiCoachShort: string;
+  aiAnalyze: string;
+  aiAnalyzeHint: string;
   aiLoading: string;
-  aiUnavailable: string;
-  helpfulActions: string;
-  mistakes: string;
+  aiCloser: string;
+  aiFurther: string;
+  aiCloserEmpty: string;
+  aiFurtherEmpty: string;
   nextSteps: string;
-  focusArea: string;
-  encouragement: string;
   security: string;
   twoFactor: string;
   twoFactorOn: string;

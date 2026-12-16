@@ -41,6 +41,7 @@ export default function ControlPanel({
   aiGoalAnalysis,
   isLoadingAiGoalAnalysis,
   aiGoalAnalysisError,
+  onRunAiAnalysis,
   analysisTimeframe,
   levelProgress,
   dailyTasks,
@@ -65,7 +66,6 @@ export default function ControlPanel({
   const [activeFocusZone, setActiveFocusZone] = useState<FocusZone>(null);
   const [profileExpanded, setProfileExpanded] = useState(false);
   const [goalSectionExpanded, setGoalSectionExpanded] = useState(true);
-  const [aiCoachExpanded, setAiCoachExpanded] = useState(false);
 
   const t = useMemo(() => getControlPanelText(language, Boolean(goal.trim())), [goal, language]);
   const twoFactor = useTwoFactor(twoFactorEnabled, t);
@@ -152,11 +152,10 @@ export default function ControlPanel({
           periodActionLabel={periodActionLabel}
           isExpanded={goalSectionExpanded}
           setIsExpanded={setGoalSectionExpanded}
-          aiCoachExpanded={aiCoachExpanded}
-          setAiCoachExpanded={setAiCoachExpanded}
           aiGoalAnalysis={aiGoalAnalysis}
           isLoadingAiGoalAnalysis={isLoadingAiGoalAnalysis}
           aiGoalAnalysisError={aiGoalAnalysisError}
+          onRunAiAnalysis={onRunAiAnalysis}
           dailyTasks={dailyTasks}
           todayKey={todayKey}
           draftTask={draftTask}

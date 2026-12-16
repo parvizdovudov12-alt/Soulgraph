@@ -69,6 +69,10 @@ interface LifeChartProps {
   onDeleteEvent?: (eventId: string) => void;
   onDeleteAllDayEvents?: (eventIds: string[], onSuccess?: () => void) => void;
   isDeletingMultiple?: boolean;
+  goalHighlights?: {
+    towardIds: string[];
+    awayIds: string[];
+  };
 }
 
 const CHART_COLORS = {
@@ -251,6 +255,27 @@ function restoreSeriesScale(series: any, range: NumericRange | null, autoScale?:
   priceScale.applyOptions?.({ autoScale: autoScale ?? true });
 }
 
+function markerGoalDirection(
+  event: NewsEvent,
+  towardIds: ReadonlySet<string>,
+  awayIds: ReadonlySet<string>,
+): "toward" | "away" | "mixed" | null {
+  const items = event.groupedEvents?.length ? event.groupedEvents : [event];
+  let toward = false;
+  let away = false;
+
+  for (const item of items) {
+    if (!item.id) continue;
+    if (towardIds.has(item.id)) toward = true;
+    if (awayIds.has(item.id)) away = true;
+  }
+
+  if (toward && away) return "mixed";
+  if (toward) return "toward";
+  if (away) return "away";
+  return null;
+}
+
 function buildEventStickerLabel(event: NewsEvent, language: "ru" | "en") {
   const cleaned = event.text
     .replace(/^(выполнена\s+(задача|цель)|completed\s+(task|goal))\s*:\s*/i, "")
@@ -414,6 +439,7 @@ export default function LifeChart({
   onDeleteEvent,
   onDeleteAllDayEvents,
   isDeletingMultiple = false,
+  goalHighlights,
 }: LifeChartProps) {
   const { language } = useLanguage();
   const chartContainerRef = useRef<HTMLDivElement>(null);
@@ -470,6 +496,9 @@ export default function LifeChart({
 
   const renderableData = useMemo(() => buildRenderableData(data, timeframe, weights), [data, timeframe, weights]);
   const chartNews = useMemo(() => aggregateEventsByTimeframe(news, timeframe), [news, timeframe]);
+  const towardIds = useMemo(() => new Set(goalHighlights?.towardIds ?? []), [goalHighlights]);
+  const awayIds = useMemo(() => new Set(goalHighlights?.awayIds ?? []), [goalHighlights]);
+  const hasGoalHighlights = towardIds.size > 0 || awayIds.size > 0;
 
   useEffect(() => {
     newsRef.current = chartNews;
@@ -1015,13 +1044,24 @@ export default function LifeChart({
     if (!seriesRef.current.aggregate) return;
 
     if (chartType === "line" && chartNews.length > 0 && typeof (seriesRef.current.aggregate as any)?.setMarkers === "function") {
-      const markers: SeriesMarker<Time>[] = chartNews.map((event) => ({
-        time: event.time,
-        position: event.type === "positive" ? "aboveBar" : "belowBar",
-        color: event.type === "positive" ? CHART_COLORS.financial : CHART_COLORS.negative,
-        shape: event.type === "positive" ? "arrowUp" : "arrowDown",
-        text: event.text.substring(0, 20),
-      }));
+      const markers: SeriesMarker<Time>[] = chartNews.map((event) => {
+        const direction = markerGoalDirection(event, towardIds, awayIds);
+        const color = direction === "toward"
+          ? "#25D49D"
+          : direction === "away" || direction === "mixed"
+            ? "#FF5D68"
+            : event.type === "positive"
+              ? CHART_COLORS.financial
+              : CHART_COLORS.negative;
+
+        return {
+          time: event.time,
+          position: event.type === "positive" ? "aboveBar" : "belowBar",
+          color,
+          shape: event.type === "positive" ? "arrowUp" : "arrowDown",
+          text: direction === "toward" ? "↑" : direction === "away" ? "↓" : event.text.substring(0, 20),
+        };
+      });
 
       try {
         (seriesRef.current.aggregate as any).setMarkers(markers);
@@ -1029,7 +1069,7 @@ export default function LifeChart({
         console.warn("Failed to set markers:", error);
       }
     }
-  }, [chartNews, chartType]);
+  }, [awayIds, chartNews, chartType, towardIds]);
 
   const renderNewsMarkers = () => {
     if (!chartRef.current || plottedDataRef.current.length === 0) return null;
@@ -1054,6 +1094,14 @@ export default function LifeChart({
       const yOffset = -34 - Math.min(groupedCount - 1, 3) * 4;
       const top = Math.max(18, priceCoordinate + yOffset);
       const stickerLabel = groupedCount > 1 ? String(groupedCount) : buildEventStickerLabel(event, language);
+      const direction = markerGoalDirection(event, towardIds, awayIds);
+      const directionLabel = direction === "toward"
+        ? (language === "ru" ? "Приближает к цели" : "Moves you closer to the goal")
+        : direction === "away"
+          ? (language === "ru" ? "Отдаляет от цели" : "Moves you further from the goal")
+          : direction === "mixed"
+            ? (language === "ru" ? "Есть и плюс, и минус к цели" : "Both closer and further events")
+            : undefined;
 
       return (
         <div
@@ -1062,8 +1110,11 @@ export default function LifeChart({
           style={{
             left: `${coordinate}px`,
             top: `${top}px`,
-            transform: "translate(-50%, -50%)",
+            transform: `translate(-50%, -50%) scale(${direction ? 1.12 : 1})`,
+            opacity: hasGoalHighlights && !direction ? 0.4 : 1,
           }}
+          title={directionLabel}
+          data-goal-direction={direction ?? "none"}
           onClick={(clickEvent) => {
             clickEvent.stopPropagation();
             const eventsToShow = event.groupedEvents || [event];
@@ -1082,10 +1133,22 @@ export default function LifeChart({
               background: isPositive
                 ? "linear-gradient(180deg, #4BE39A 0%, #18A96D 100%)"
                 : "linear-gradient(180deg, #FF7A7D 0%, #C9333D 100%)",
-              borderColor: isPositive ? "rgba(180,255,218,0.72)" : "rgba(255,205,205,0.72)",
-              boxShadow: isPositive
-                ? "0 2px 6px rgba(0,0,0,0.3), 0 0 12px rgba(52,201,139,0.38)"
-                : "0 2px 6px rgba(0,0,0,0.3), 0 0 12px rgba(225,91,100,0.38)",
+              borderColor: direction === "toward"
+                ? "#25D49D"
+                : direction === "away"
+                  ? "#FF5D68"
+                  : isPositive
+                    ? "rgba(180,255,218,0.72)"
+                    : "rgba(255,205,205,0.72)",
+              boxShadow: direction === "toward"
+                ? "0 0 0 2px #06281c, 0 0 0 4px #25D49D, 0 0 16px rgba(37,212,157,0.85)"
+                : direction === "away"
+                  ? "0 0 0 2px #2a0c10, 0 0 0 4px #FF5D68, 0 0 16px rgba(255,93,104,0.85)"
+                  : direction === "mixed"
+                    ? "0 0 0 2px #241c08, 0 0 0 4px #F4C259, 0 0 16px rgba(244,194,89,0.75)"
+                    : isPositive
+                      ? "0 2px 6px rgba(0,0,0,0.3), 0 0 12px rgba(52,201,139,0.38)"
+                      : "0 2px 6px rgba(0,0,0,0.3), 0 0 12px rgba(225,91,100,0.38)",
             }}
           >
             <span>{stickerLabel}</span>
@@ -1308,6 +1371,16 @@ export default function LifeChart({
         <div className="pointer-events-none absolute inset-0 z-10">
           <div className="pointer-events-none relative h-full w-full">{renderNewsMarkers()}</div>
         </div>
+
+        {hasGoalHighlights ? (
+          <div
+            className="pointer-events-none absolute left-2 top-2 z-20 flex flex-wrap gap-2 rounded border border-white/10 bg-black/80 px-2 py-1 text-[11px] backdrop-blur-sm"
+            data-testid="chart-ai-legend"
+          >
+            <span className="text-[#25D49D]">{language === "ru" ? "Зелёная обводка — ближе к цели" : "Green ring — closer to the goal"}</span>
+            <span className="text-[#FF5D68]">{language === "ru" ? "Красная обводка — дальше от цели" : "Red ring — further from the goal"}</span>
+          </div>
+        ) : null}
 
         {chartNews.length === 0 && (
           <div className="pointer-events-none absolute left-2 right-2 top-2 rounded border border-white/10 bg-black/80 px-2 py-1.5 text-[11px] text-[#b8c0cc] backdrop-blur-sm sm:left-4 sm:right-auto sm:top-4 sm:rounded-full sm:px-3 sm:text-xs">

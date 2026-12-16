@@ -1,7 +1,21 @@
-﻿type GoalAiLanguage = "ru" | "en";
+﻿import { createHash } from "crypto";
+import { z } from "zod";
+
+export type GoalAiLanguage = "ru" | "en";
+
+export interface StoredGoalEvent {
+  id: string;
+  time: number;
+  type: string;
+  text: string;
+  impactMental: number;
+  impactPhysical: number;
+  impactMoral: number;
+  impactFinancial: number;
+}
 
 export interface GoalAiEventInput {
-  id?: string;
+  id: string;
   time: number;
   type: "positive" | "negative";
   text: string;
@@ -13,88 +27,211 @@ export interface GoalAiEventInput {
   };
 }
 
+export interface GoalAiDirectionItem {
+  eventId: string;
+  title: string;
+  explanation: string;
+}
+
 export interface GoalAiRequest {
   goal: string;
-  timeframe: string;
   language: GoalAiLanguage;
   events: GoalAiEventInput[];
 }
 
 export interface GoalAiResult {
   summary: string;
-  helpfulActions: string[];
-  mistakes: string[];
-  nextSteps: string[];
-  focusArea: string;
-  encouragement: string;
+  toward: GoalAiDirectionItem[];
+  away: GoalAiDirectionItem[];
+  suggestions: string[];
   model: string;
   generatedAt: string;
 }
 
-const DEFAULT_MODEL = process.env.OPENAI_MODEL || "gpt-4o-mini";
+const DEFAULT_MODEL = "gpt-4o-mini";
+const MAX_EVENTS = 24;
+const MAX_EVENT_TEXT = 180;
+const MAX_GOAL_TEXT = 300;
+const CACHE_TTL_MS = 10 * 60 * 1000;
+const MIN_GAP_MS = 30 * 1000;
+const HOURLY_LIMIT = 10;
+
+const directionItemSchema = z.object({
+  eventId: z.string().trim().min(1).max(80),
+  explanation: z.string().trim().min(1).max(400),
+});
+
+const modelResponseSchema = z.object({
+  summary: z.string().trim().min(1).max(800),
+  toward: z.array(directionItemSchema).max(8),
+  away: z.array(directionItemSchema).max(8),
+  suggestions: z.array(z.string().trim().min(1).max(280)).max(5),
+});
+
+export class AiNotConfiguredError extends Error {
+  readonly code = "ai_not_configured";
+
+  constructor() {
+    super("AI not configured");
+    this.name = "AiNotConfiguredError";
+  }
+}
+
+export class AiRateLimitError extends Error {
+  readonly code = "ai_rate_limited";
+  readonly retryAfterSeconds: number;
+
+  constructor(retryAfterSeconds: number) {
+    super("Too many AI analysis requests. Please wait and try again.");
+    this.name = "AiRateLimitError";
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
+
+interface QuotaState {
+  hourStart: number;
+  count: number;
+  lastUncachedAt: number;
+}
+
+const quotaByUser = new Map<string, QuotaState>();
+const analysisCache = new Map<string, { expiresAt: number; result: GoalAiResult }>();
+
+export function getGoalAiModel() {
+  const configured = process.env.OPENAI_MODEL?.trim();
+  return configured || DEFAULT_MODEL;
+}
 
 export function isGoalAiConfigured() {
-  return Boolean(process.env.OPENAI_API_KEY);
+  return Boolean(process.env.OPENAI_API_KEY?.trim());
+}
+
+export function resetGoalAiStateForTests() {
+  quotaByUser.clear();
+  analysisCache.clear();
+}
+
+function clampImpact(value: number) {
+  if (!Number.isFinite(value)) return 0;
+  return Math.max(-1000, Math.min(1000, Math.round(value)));
+}
+
+function compactText(value: string, maxLength: number) {
+  return value.replace(/\s+/g, " ").trim().slice(0, maxLength);
+}
+
+export function selectEventsForAnalysis(events: StoredGoalEvent[]): GoalAiEventInput[] {
+  return [...events]
+    .filter((event) => typeof event.id === "string" && event.id.trim().length > 0 && typeof event.text === "string")
+    .map((event) => ({
+      id: event.id.trim().slice(0, 80),
+      time: Number(event.time),
+      type: event.type === "negative" ? "negative" as const : "positive" as const,
+      text: compactText(event.text, MAX_EVENT_TEXT),
+      impact: {
+        mental: clampImpact(event.impactMental),
+        physical: clampImpact(event.impactPhysical),
+        moral: clampImpact(event.impactMoral),
+        financial: clampImpact(event.impactFinancial),
+      },
+    }))
+    .filter((event) => Number.isFinite(event.time) && event.text.length > 0)
+    .sort((a, b) => a.time - b.time)
+    .slice(-MAX_EVENTS);
+}
+
+export function normalizeGoalText(goal: string) {
+  return compactText(goal, MAX_GOAL_TEXT);
+}
+
+export function buildGoalAnalysisCacheKey(userId: string, payload: GoalAiRequest) {
+  const fingerprint = JSON.stringify({
+    goal: payload.goal,
+    language: payload.language,
+    events: payload.events.map((event) => [event.id, event.time, event.type, event.text, event.impact]),
+  });
+
+  return createHash("sha256").update(userId).update("\n").update(fingerprint).digest("hex");
+}
+
+export function readCachedGoalAnalysis(cacheKey: string, now = Date.now()): GoalAiResult | null {
+  const cached = analysisCache.get(cacheKey);
+  if (!cached) return null;
+  if (cached.expiresAt <= now) {
+    analysisCache.delete(cacheKey);
+    return null;
+  }
+  return cached.result;
+}
+
+export function rememberGoalAnalysis(cacheKey: string, result: GoalAiResult, now = Date.now()) {
+  analysisCache.set(cacheKey, { expiresAt: now + CACHE_TTL_MS, result });
+}
+
+export function consumeGoalAnalysisQuota(userId: string, now = Date.now()) {
+  const state = quotaByUser.get(userId) ?? { hourStart: now, count: 0, lastUncachedAt: 0 };
+
+  if (now - state.hourStart >= 60 * 60 * 1000) {
+    state.hourStart = now;
+    state.count = 0;
+  }
+
+  if (state.lastUncachedAt > 0) {
+    const remainingGap = MIN_GAP_MS - (now - state.lastUncachedAt);
+    if (remainingGap > 0) {
+      throw new AiRateLimitError(Math.max(1, Math.ceil(remainingGap / 1000)));
+    }
+  }
+
+  if (state.count >= HOURLY_LIMIT) {
+    const retryAfterSeconds = Math.max(1, Math.ceil((state.hourStart + 60 * 60 * 1000 - now) / 1000));
+    throw new AiRateLimitError(retryAfterSeconds);
+  }
+
+  state.count += 1;
+  state.lastUncachedAt = now;
+  quotaByUser.set(userId, state);
 }
 
 function buildSystemPrompt(language: GoalAiLanguage) {
   if (language === "ru") {
     return [
-      "Ты — AI-коуч внутри приложения Soulgraph.",
-      "Твоя задача: проанализировать цель пользователя и события за выбранный период.",
-      "Нужно очень практично показать:",
-      "1. какие действия реально приближают к цели,",
-      "2. какие действия или паттерны отдаляют,",
-      "3. какие ошибки пользователь повторяет,",
-      "4. на чем сфокусироваться дальше.",
-      "Пиши коротко, конкретно, без воды и без морализаторства.",
-      "Не придумывай факты, опирайся только на цель и события.",
-      "Если данных мало — прямо скажи об этом и дай осторожные рекомендации.",
-      "Верни строго JSON по схеме.",
+      "Ты анализируешь граф событий Soulgraph относительно цели пользователя.",
+      "По списку событий реши, какие приближают к цели, а какие отдаляют.",
+      "В toward и away указывай только eventId из входного списка.",
+      "explanation — одно короткое предложение, которое ссылается на конкретное событие и объясняет связь с целью.",
+      "suggestions — 2-4 конкретных следующих шага.",
+      "Не выдумывай события, факты и id.",
+      "Если данных мало, так и напиши в summary и оставь списки короткими.",
+      "Пиши по-русски. Верни только JSON по схеме.",
     ].join(" ");
   }
 
   return [
-    "You are an AI goal coach inside Soulgraph.",
-    "Analyze the user's goal and the events from the selected period.",
-    "Show in a practical way:",
-    "1. which actions move the user closer to the goal,",
-    "2. which actions or patterns pull the user away,",
-    "3. which mistakes repeat,",
-    "4. what to focus on next.",
-    "Be concise, concrete, and useful.",
-    "Do not invent facts. Use only the provided goal and events.",
-    "If the data is thin, say so clearly and give cautious suggestions.",
-    "Return strict JSON only.",
+    "You analyze a Soulgraph event graph against the user's goal.",
+    "Decide which events move the user toward the goal and which move them away.",
+    "toward and away may only use eventId values from the input.",
+    "explanation is one short sentence that refers to that specific event and its link to the goal.",
+    "suggestions are 2-4 concrete next steps.",
+    "Do not invent events, facts, or ids.",
+    "If the data is thin, say so in summary and keep the lists short.",
+    "Write in English. Return JSON only.",
   ].join(" ");
 }
 
-function buildUserPayload(payload: GoalAiRequest) {
-  const trimmedEvents = [...payload.events]
-    .sort((a, b) => a.time - b.time)
-    .slice(-40)
-    .map((event) => ({
-      id: event.id ?? null,
-      time: event.time,
-      type: event.type,
-      text: event.text,
-      impact: event.impact,
-    }));
+function extractOutputText(responseJson: unknown): string {
+  if (!responseJson || typeof responseJson !== "object") return "";
 
-  return {
-    goal: payload.goal,
-    timeframe: payload.timeframe,
-    language: payload.language,
-    events: trimmedEvents,
+  const record = responseJson as {
+    output_text?: unknown;
+    output?: Array<{ content?: Array<{ text?: unknown; json?: unknown }> }>;
   };
-}
 
-function extractOutputText(responseJson: any): string {
-  if (typeof responseJson?.output_text === "string" && responseJson.output_text.trim()) {
-    return responseJson.output_text;
+  if (typeof record.output_text === "string" && record.output_text.trim()) {
+    return record.output_text;
   }
 
-  const output = Array.isArray(responseJson?.output) ? responseJson.output : [];
+  const output = Array.isArray(record.output) ? record.output : [];
   const textParts: string[] = [];
 
   for (const item of output) {
@@ -102,6 +239,8 @@ function extractOutputText(responseJson: any): string {
     for (const part of content) {
       if (typeof part?.text === "string") {
         textParts.push(part.text);
+      } else if (part?.json && typeof part.json === "object") {
+        textParts.push(JSON.stringify(part.json));
       }
     }
   }
@@ -109,242 +248,76 @@ function extractOutputText(responseJson: any): string {
   return textParts.join("").trim();
 }
 
-const RU_STOP_WORDS = new Set([
-  "и",
-  "в",
-  "во",
-  "на",
-  "но",
-  "не",
-  "с",
-  "со",
-  "по",
-  "за",
-  "из",
-  "от",
-  "для",
-  "что",
-  "это",
-  "как",
-  "или",
-  "я",
-  "ты",
-  "мы",
-  "он",
-  "она",
-  "они",
-  "а",
-  "у",
-  "к",
-  "до",
-  "после",
-  "день",
-  "час",
-  "был",
-  "была",
-  "было",
-  "были",
-]);
-
-const EN_STOP_WORDS = new Set([
-  "the",
-  "and",
-  "for",
-  "with",
-  "that",
-  "this",
-  "from",
-  "into",
-  "your",
-  "you",
-  "are",
-  "was",
-  "were",
-  "had",
-  "have",
-  "has",
-  "not",
-  "but",
-  "too",
-  "day",
-  "hour",
-  "about",
-  "just",
-  "then",
-  "than",
-  "when",
-  "after",
-  "before",
-]);
-
-function getTopKeywords(texts: string[], language: GoalAiLanguage, limit = 3) {
-  const stopWords = language === "ru" ? RU_STOP_WORDS : EN_STOP_WORDS;
-  const counts = new Map<string, number>();
-  const sanitizePattern = /[^A-Za-zА-Яа-яЁё0-9\s-]/g;
-
-  for (const text of texts) {
-    const normalizedWords = text
-      .toLowerCase()
-      .replace(sanitizePattern, " ")
-      .split(/\s+/)
-      .map((word) => word.trim())
-      .filter((word) => word.length >= 4 && !stopWords.has(word));
-
-    for (const word of normalizedWords) {
-      counts.set(word, (counts.get(word) ?? 0) + 1);
-    }
-  }
-
-  return Array.from(counts.entries())
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, limit)
-    .map(([word]) => word);
+function parseModelJson(text: string): unknown {
+  const trimmed = text.trim();
+  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  return JSON.parse(fenced ? fenced[1] : trimmed);
 }
 
-function sumImpact(event: GoalAiEventInput) {
-  return event.impact.mental + event.impact.physical + event.impact.moral + event.impact.financial;
-}
-
-function buildFallbackAnalysis(payload: GoalAiRequest): GoalAiResult {
-  const totals = payload.events.reduce(
-    (acc, event) => {
-      acc.mental += event.impact.mental;
-      acc.physical += event.impact.physical;
-      acc.moral += event.impact.moral;
-      acc.financial += event.impact.financial;
-      return acc;
-    },
-    { mental: 0, physical: 0, moral: 0, financial: 0 },
-  );
-
-  const dimensions = [
-    { labelRu: "ментальном состоянии", labelEn: "mental stability", value: totals.mental },
-    { labelRu: "физическом состоянии", labelEn: "physical energy", value: totals.physical },
-    { labelRu: "душевном состоянии", labelEn: "spiritual balance", value: totals.moral },
-    { labelRu: "финансовой дисциплине", labelEn: "financial discipline", value: totals.financial },
-  ] as const;
-
-  const strongest = [...dimensions].sort((a, b) => b.value - a.value)[0];
-  const weakest = [...dimensions].sort((a, b) => a.value - b.value)[0];
-  const positives = payload.events.filter((event) => event.type === "positive");
-  const negatives = payload.events.filter((event) => event.type === "negative");
-  const strongestPositive = [...positives].sort((a, b) => sumImpact(b) - sumImpact(a))[0];
-  const strongestNegative = [...negatives].sort((a, b) => sumImpact(a) - sumImpact(b))[0];
-  const negativeKeywords = getTopKeywords(negatives.map((event) => event.text), payload.language);
-  const positiveKeywords = getTopKeywords(positives.map((event) => event.text), payload.language);
-  const netScore = dimensions.reduce((sum, dimension) => sum + dimension.value, 0);
-  const hasRepeatedNegativePattern = negativeKeywords.length > 0 && negatives.length >= 2;
-
-  if (payload.language === "ru") {
-    const summary =
-      positives.length === 0 && negatives.length === 0
-        ? "Пока слишком мало событий для уверенного вывода. Начни фиксировать все заметные действия за день."
-        : netScore >= 0
-          ? `[AI fallback] По выбранному периоду курс к цели "${payload.goal}" пока держится, но требует контроля: сильнее всего тебя поддерживает фокус на ${strongest.labelRu}, а просадка заметнее всего в ${weakest.labelRu}.`
-          : `[AI fallback] По выбранному периоду видно отклонение от цели "${payload.goal}": сейчас сильнее всего тебя тянет вниз ${weakest.labelRu}, хотя опора всё ещё есть в ${strongest.labelRu}.`;
-
-    const helpfulActions =
-      positives.length > 0
-        ? [
-            strongestPositive?.text,
-            positiveKeywords.length > 0
-              ? `Повтори действия, связанные с: ${positiveKeywords.join(", ")}.`
-              : undefined,
-            `Сохраняй события, которые усиливают ${strongest.labelRu}.`,
-          ].filter((value): value is string => Boolean(value))
-        : ["Фиксируй даже небольшие удачные действия, чтобы система увидела, что тебя реально продвигает."];
-
-    const mistakes =
-      negatives.length > 0
-        ? [
-            strongestNegative?.text,
-            hasRepeatedNegativePattern
-              ? `Повторяется паттерн вокруг: ${negativeKeywords.join(", ")}.`
-              : "Есть негативные события, но паттерн пока ещё неустойчив.",
-            `Главный урон сейчас идёт по ${weakest.labelRu}.`,
-          ].filter((value): value is string => Boolean(value))
-        : ["Пока нет явных ошибок в событиях, но нужно больше данных за день."];
-
-    return {
-      summary,
-      helpfulActions,
-      mistakes,
-      nextSteps: [
-        `Сохраняй все события за ${payload.timeframe}, даже если они кажутся мелкими.`,
-        hasRepeatedNegativePattern
-          ? `Сначала сократи повторяющийся паттерн: ${negativeKeywords.join(", ")}.`
-          : `Проверь, какие действия сильнее всего бьют по ${weakest.labelRu}.`,
-        strongestPositive
-          ? `Повтори сегодня действие из события: "${strongestPositive.text}".`
-          : `Сделай 1 конкретный шаг к цели "${payload.goal}" уже сегодня.`,
-      ],
-      focusArea: `Сейчас главный фокус: восстановить устойчивость в ${weakest.labelRu}.`,
-      encouragement: "Ты уже строишь карту своих паттернов. Чем честнее события, тем точнее станет помощь.",
-      model: "local-fallback-v2",
-      generatedAt: new Date().toISOString(),
-    };
-  }
-
-  const summary =
-    positives.length === 0 && negatives.length === 0
-      ? "There is not enough event data yet for a confident conclusion. Start logging every noticeable action during the day."
-      : netScore >= 0
-        ? `[AI fallback] For the selected period, your goal "${payload.goal}" is still supported overall, but it needs control: your strongest support comes from ${strongest.labelEn}, while the main drop shows up in ${weakest.labelEn}.`
-        : `[AI fallback] For the selected period, your goal "${payload.goal}" is drifting off course: the main drag is in ${weakest.labelEn}, even though you still have support in ${strongest.labelEn}.`;
-
-  const helpfulActions =
-    positives.length > 0
-      ? [
-          strongestPositive?.text,
-          positiveKeywords.length > 0 ? `Repeat actions connected to: ${positiveKeywords.join(", ")}.` : undefined,
-          `Keep actions that strengthen ${strongest.labelEn}.`,
-        ].filter((value): value is string => Boolean(value))
-      : ["Log even small wins so the system can learn what genuinely helps you move forward."];
-
-  const mistakes =
-    negatives.length > 0
-      ? [
-          strongestNegative?.text,
-          hasRepeatedNegativePattern
-            ? `A repeating pattern is building around: ${negativeKeywords.join(", ")}.`
-            : "There are negative events, but the pattern is not stable enough yet.",
-          `The main damage right now is in ${weakest.labelEn}.`,
-        ].filter((value): value is string => Boolean(value))
-      : ["There are no clear mistakes yet, but the system needs more daily data."];
-
+function limitModelLists(value: unknown) {
+  if (!value || typeof value !== "object") return value;
+  const record = value as { toward?: unknown; away?: unknown; suggestions?: unknown };
   return {
-    summary,
-    helpfulActions,
-    mistakes,
-    nextSteps: [
-      `Keep logging all events for ${payload.timeframe}, even the small ones.`,
-      hasRepeatedNegativePattern
-        ? `Reduce the recurring pattern around: ${negativeKeywords.join(", ")}.`
-        : `Check which actions are weakening ${weakest.labelEn} the most.`,
-      strongestPositive
-        ? `Repeat today the action from: "${strongestPositive.text}".`
-        : `Take one concrete action toward "${payload.goal}" today.`,
-    ],
-    focusArea: `Main focus right now: rebuild stability in ${weakest.labelEn}.`,
-    encouragement: "You are already mapping your own patterns. The more honest your events are, the smarter the guidance becomes.",
-    model: "local-fallback-v2",
-    generatedAt: new Date().toISOString(),
+    ...record,
+    toward: Array.isArray(record.toward) ? record.toward.slice(0, 8) : record.toward,
+    away: Array.isArray(record.away) ? record.away.slice(0, 8) : record.away,
+    suggestions: Array.isArray(record.suggestions) ? record.suggestions.slice(0, 5) : record.suggestions,
   };
 }
 
-export async function analyzeGoalWithAi(payload: GoalAiRequest): Promise<GoalAiResult> {
-  if (!process.env.OPENAI_API_KEY) {
-    return buildFallbackAnalysis(payload);
+function attachKnownEvents(
+  items: Array<{ eventId: string; explanation: string }>,
+  events: GoalAiEventInput[],
+): GoalAiDirectionItem[] {
+  const eventsById = new Map(events.map((event) => [event.id, event]));
+  const seen = new Set<string>();
+  const attached: GoalAiDirectionItem[] = [];
+
+  for (const item of items) {
+    const event = eventsById.get(item.eventId);
+    if (!event || seen.has(event.id)) continue;
+    seen.add(event.id);
+    attached.push({
+      eventId: event.id,
+      title: event.text,
+      explanation: item.explanation,
+    });
   }
 
-  const response = await fetch("https://api.openai.com/v1/responses", {
+  return attached;
+}
+
+export function validateGoalAiResult(value: unknown, events: GoalAiEventInput[]): Omit<GoalAiResult, "model" | "generatedAt"> {
+  const parsed = modelResponseSchema.parse(limitModelLists(value));
+
+  return {
+    summary: parsed.summary,
+    toward: attachKnownEvents(parsed.toward, events),
+    away: attachKnownEvents(parsed.away, events),
+    suggestions: parsed.suggestions,
+  };
+}
+
+export async function analyzeGoalWithAi(
+  payload: GoalAiRequest,
+  options?: { fetchImpl?: typeof fetch },
+): Promise<GoalAiResult> {
+  const apiKey = process.env.OPENAI_API_KEY?.trim();
+  if (!apiKey) {
+    throw new AiNotConfiguredError();
+  }
+
+  const model = getGoalAiModel();
+  const fetchImpl = options?.fetchImpl ?? fetch;
+  const response = await fetchImpl("https://api.openai.com/v1/responses", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
+      Authorization: `Bearer ${apiKey}`,
     },
+    signal: AbortSignal.timeout(25_000),
     body: JSON.stringify({
-      model: DEFAULT_MODEL,
+      model,
       input: [
         {
           role: "system",
@@ -352,40 +325,53 @@ export async function analyzeGoalWithAi(payload: GoalAiRequest): Promise<GoalAiR
         },
         {
           role: "user",
-          content: [
-            {
-              type: "input_text",
-              text: JSON.stringify(buildUserPayload(payload)),
-            },
-          ],
+          content: [{ type: "input_text", text: JSON.stringify({
+            goal: payload.goal,
+            language: payload.language,
+            events: payload.events,
+          }) }],
         },
       ],
       text: {
         format: {
           type: "json_schema",
-          name: "soulgraph_goal_analysis",
+          name: "soulgraph_goal_direction",
           strict: true,
           schema: {
             type: "object",
             additionalProperties: false,
             properties: {
               summary: { type: "string" },
-              helpfulActions: {
+              toward: {
+                type: "array",
+                items: {
+                  type: "object",
+                  additionalProperties: false,
+                  properties: {
+                    eventId: { type: "string" },
+                    explanation: { type: "string" },
+                  },
+                  required: ["eventId", "explanation"],
+                },
+              },
+              away: {
+                type: "array",
+                items: {
+                  type: "object",
+                  additionalProperties: false,
+                  properties: {
+                    eventId: { type: "string" },
+                    explanation: { type: "string" },
+                  },
+                  required: ["eventId", "explanation"],
+                },
+              },
+              suggestions: {
                 type: "array",
                 items: { type: "string" },
               },
-              mistakes: {
-                type: "array",
-                items: { type: "string" },
-              },
-              nextSteps: {
-                type: "array",
-                items: { type: "string" },
-              },
-              focusArea: { type: "string" },
-              encouragement: { type: "string" },
             },
-            required: ["summary", "helpfulActions", "mistakes", "nextSteps", "focusArea", "encouragement"],
+            required: ["summary", "toward", "away", "suggestions"],
           },
         },
       },
@@ -393,21 +379,21 @@ export async function analyzeGoalWithAi(payload: GoalAiRequest): Promise<GoalAiR
   });
 
   if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`OpenAI request failed: ${response.status} ${errorText}`);
+    console.error(`OpenAI goal analysis failed with status ${response.status}`);
+    throw new Error("OpenAI request failed");
   }
 
   const responseJson = await response.json();
   const outputText = extractOutputText(responseJson);
   if (!outputText) {
-    throw new Error("OpenAI response did not include parsable text.");
+    throw new Error("OpenAI response did not include JSON text");
   }
 
-  const parsed = JSON.parse(outputText) as Omit<GoalAiResult, "model" | "generatedAt">;
+  const validated = validateGoalAiResult(parseModelJson(outputText), payload.events);
 
   return {
-    ...parsed,
-    model: DEFAULT_MODEL,
+    ...validated,
+    model,
     generatedAt: new Date().toISOString(),
   };
 }

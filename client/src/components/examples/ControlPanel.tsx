@@ -38,6 +38,7 @@ export default function ControlPanelExample() {
         aiGoalAnalysis={null}
         isLoadingAiGoalAnalysis={false}
         aiGoalAnalysisError={null}
+        onRunAiAnalysis={() => undefined}
         analysisPeriodLabel="день"
         analysisTimeframe="1D"
         levelProgress={{ level: 1, xp: 42, xpToNextLevel: 100, rankName: "Искра роста", progress: 42, totalXp: 42 }}
