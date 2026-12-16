@@ -130,8 +130,13 @@ export interface ControlPanelText {
   aiLoading: string;
   aiCloser: string;
   aiFurther: string;
-  aiCloserEmpty: string;
-  aiFurtherEmpty: string;
+  aiNoToward: string;
+  aiNoEventsHint: string;
+  aiStarter1: string;
+  aiStarter2: string;
+  aiStarter3: string;
+  aiAddEvent: string;
+  aiSetGoalHint: string;
   nextSteps: string;
   security: string;
   twoFactor: string;

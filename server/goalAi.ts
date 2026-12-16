@@ -198,11 +198,14 @@ function buildSystemPrompt(language: GoalAiLanguage) {
     return [
       "Ты анализируешь граф событий Soulgraph относительно цели пользователя.",
       "По списку событий реши, какие приближают к цели, а какие отдаляют.",
+      "toward может быть пустым массивом. Если ни одно событие не приближает к цели, или все события нейтральны и не связаны с целью, оставь toward пустым.",
+      "Не клади событие в toward только потому, что оно положительное или приятное.",
+      "away тоже может быть пустым. Туда попадают только события, которые реально отдаляют от цели.",
       "В toward и away указывай только eventId из входного списка.",
       "explanation — одно короткое предложение, которое ссылается на конкретное событие и объясняет связь с целью.",
-      "suggestions — 2-4 конкретных следующих шага.",
+      "Если toward пуст, suggestions обязательны: 2-4 конкретных первых шага именно к этой цели, которые можно сделать сегодня.",
+      "Если toward не пуст, suggestions — тоже 2-4 конкретных следующих шага.",
       "Не выдумывай события, факты и id.",
-      "Если данных мало, так и напиши в summary и оставь списки короткими.",
       "Пиши по-русски. Верни только JSON по схеме.",
     ].join(" ");
   }
@@ -210,11 +213,14 @@ function buildSystemPrompt(language: GoalAiLanguage) {
   return [
     "You analyze a Soulgraph event graph against the user's goal.",
     "Decide which events move the user toward the goal and which move them away.",
+    "toward may be an empty array. If no event moves the user closer, or every event is neutral and unrelated to the goal, leave toward empty.",
+    "Do not put an event in toward only because it is positive or pleasant.",
+    "away may also be empty. Include only events that really move the user away from the goal.",
     "toward and away may only use eventId values from the input.",
     "explanation is one short sentence that refers to that specific event and its link to the goal.",
-    "suggestions are 2-4 concrete next steps.",
+    "If toward is empty, suggestions are required: 2-4 concrete first steps toward this goal that can be done today.",
+    "If toward is not empty, suggestions are still 2-4 concrete next steps.",
     "Do not invent events, facts, or ids.",
-    "If the data is thin, say so in summary and keep the lists short.",
     "Write in English. Return JSON only.",
   ].join(" ");
 }
@@ -289,11 +295,17 @@ function attachKnownEvents(
 
 export function validateGoalAiResult(value: unknown, events: GoalAiEventInput[]): Omit<GoalAiResult, "model" | "generatedAt"> {
   const parsed = modelResponseSchema.parse(limitModelLists(value));
+  const toward = attachKnownEvents(parsed.toward, events);
+  const away = attachKnownEvents(parsed.away, events);
+
+  if (toward.length === 0 && parsed.suggestions.length < 2) {
+    throw new Error("Next steps are required when no event moves toward the goal");
+  }
 
   return {
     summary: parsed.summary,
-    toward: attachKnownEvents(parsed.toward, events),
-    away: attachKnownEvents(parsed.away, events),
+    toward,
+    away,
     suggestions: parsed.suggestions,
   };
 }
@@ -368,6 +380,7 @@ export async function analyzeGoalWithAi(
               },
               suggestions: {
                 type: "array",
+                minItems: 2,
                 items: { type: "string" },
               },
             },

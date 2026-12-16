@@ -21,6 +21,7 @@ function clamp(value: number, min: number, max: number) {
 export default function ControlPanel({
   visibleStates,
   currentValues,
+  news,
   onToggleState,
   onAddPositiveNews,
   onAddNegativeNews,
@@ -156,6 +157,8 @@ export default function ControlPanel({
           isLoadingAiGoalAnalysis={isLoadingAiGoalAnalysis}
           aiGoalAnalysisError={aiGoalAnalysisError}
           onRunAiAnalysis={onRunAiAnalysis}
+          eventCount={Array.isArray(news) ? news.length : 0}
+          onAddEvent={onAddPositiveNews}
           dailyTasks={dailyTasks}
           todayKey={todayKey}
           draftTask={draftTask}

@@ -918,8 +918,7 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
           isLoadingAiGoalAnalysis={aiGoalAnalysisMutation.isPending}
           aiGoalAnalysisError={aiGoalAnalysisError}
           onRunAiAnalysis={() => {
-            if (!effectiveGoal.trim()) {
-              setAiGoalAnalysisError(t.aiNeedGoal);
+            if (!effectiveGoal.trim() || newsEvents.length === 0) {
               return;
             }
             setAiGoalAnalysisError(null);

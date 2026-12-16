@@ -337,3 +337,94 @@ test("endpoint rate limits a second uncached analysis and hides invalid model ou
     });
   }
 });
+
+test("empty closer list is valid when the model returns concrete first steps", async () => {
+  process.env.OPENAI_API_KEY = "test-key";
+  const calls = mockOpenAi({
+    summary: "Пока ни одно событие не ведёт к цели бегать по утрам.",
+    toward: [],
+    away: [{ eventId: "late", explanation: "Сон в три ночи отдаляет от режима, в котором легко вставать на пробежку." }],
+    suggestions: ["Сегодня лечь до полуночи и записать это", "Завтра утром выйти на 15 минут"],
+  });
+
+  const result = await analyzeGoalWithAi({
+    goal: "Бегать по утрам и ложиться до полуночи",
+    language: "ru",
+    events: selectEventsForAnalysis(sampleEvents),
+  });
+
+  assert.deepEqual(result.toward, []);
+  assert.equal(result.away[0]?.eventId, "late");
+  assert.equal(result.suggestions.length, 2);
+  const systemPrompt = calls[0]?.body.input[0].content[0].text as string;
+  assert.match(systemPrompt, /toward может быть пустым/);
+  assert.match(systemPrompt, /suggestions обязательны/);
+});
+
+test("unrelated events stay out of the closer list and still require first steps", async () => {
+  process.env.OPENAI_API_KEY = "test-key";
+  const result = await analyzeGoalWithAi({
+    goal: "Бегать по утрам",
+    language: "ru",
+    events: selectEventsForAnalysis(sampleEvents),
+  }, {
+    fetchImpl: (async () => new Response(JSON.stringify({
+      output_text: JSON.stringify({
+        summary: "События не связаны с целью.",
+        toward: [{ eventId: "not-on-the-graph", explanation: "Этого события нет." }],
+        away: [],
+        suggestions: ["Надень кроссовки и выйди на 10 минут", "Запиши пробежку отдельным событием"],
+      }),
+    }), { status: 200, headers: { "content-type": "application/json" } })) as typeof fetch,
+  });
+
+  assert.deepEqual(result.toward, []);
+  assert.deepEqual(result.away, []);
+  assert.equal(result.suggestions.length, 2);
+});
+
+test("empty closer list without next steps is rejected", async () => {
+  process.env.OPENAI_API_KEY = "test-key";
+  globalThis.fetch = (async () => new Response(JSON.stringify({
+    output_text: JSON.stringify({
+      summary: "Ничего не приближает к цели.",
+      toward: [],
+      away: [{ eventId: "late", explanation: "Поздний сон мешает утренней пробежке." }],
+      suggestions: [],
+    }),
+  }), { status: 200, headers: { "content-type": "application/json" } })) as typeof fetch;
+
+  await assert.rejects(
+    () => analyzeGoalWithAi({
+      goal: "Бегать по утрам",
+      language: "ru",
+      events: selectEventsForAnalysis(sampleEvents),
+    }),
+    /Next steps are required/,
+  );
+});
+
+test("no events skips the model", async () => {
+  process.env.OPENAI_API_KEY = "test-key";
+  let called = false;
+  globalThis.fetch = (async () => {
+    called = true;
+    throw new Error("fetch should not run");
+  }) as typeof fetch;
+
+  await withHandler({
+    hasPremium: true,
+    goal: "Бегать по утрам",
+    events: [],
+  }, async (baseUrl) => {
+    const response = await httpFetch(`${baseUrl}/api/goal-analysis/ai`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-test-user": "user-1" },
+      body: JSON.stringify({ language: "ru" }),
+    });
+    const body = await response.json();
+    assert.equal(response.status, 400);
+    assert.equal(body.code, "events_required");
+    assert.equal(called, false);
+  });
+});
