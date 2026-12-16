@@ -1,0 +1,321 @@
+import { useMemo, useState, type ReactNode } from "react";
+import { ChevronDown, ChevronLeft, Maximize2, X } from "lucide-react";
+import LifeChart, { type NewsEvent, type StateData } from "@/components/LifeChart";
+import { LifePulseBar } from "@/components/LifePulseBar";
+import { QuickLogBar } from "@/components/QuickLogBar";
+import { WelcomeCard } from "@/components/WelcomeCard";
+import { buildLifeCandles, candleChange } from "@shared/chartCandles";
+import type { LifePulse } from "@shared/lifePulse";
+import type { GoalMomentum } from "@shared/goalMomentum";
+import type { QuickEventPreset } from "@shared/quickEvents";
+import type { Timeframe } from "@/lib/dateUtils";
+import { useLanguage } from "@/lib/i18n";
+
+type DeskTab = "chart" | "overview" | "data" | "feed";
+
+interface ExchangeScreenProps {
+  tokenName: string;
+  data: StateData[];
+  news: NewsEvent[];
+  weights: { mental: number; physical: number; moral: number; financial: number };
+  timeframe: Timeframe;
+  onTimeframeChange: (timeframe: Timeframe) => void;
+  visibleStates: { mental: boolean; physical: boolean; moral: boolean; financial: boolean };
+  goalHighlights?: { towardIds: string[]; awayIds: string[] };
+  onDeleteEvent?: (eventId: string) => void;
+  onDeleteAllDayEvents?: (eventIds: string[], onSuccess?: () => void) => void;
+  isDeletingMultiple?: boolean;
+  pulse: LifePulse;
+  goal: string;
+  goalMomentum: GoalMomentum;
+  notice?: string | null;
+  onQuickLog: (preset: QuickEventPreset) => void;
+  quickDisabled?: boolean;
+  onPositive: () => void;
+  onNegative: () => void;
+  onFullscreen?: () => void;
+  tools?: ReactNode;
+  onSetGoal?: () => void;
+  levelLabel?: string;
+  children?: ReactNode;
+}
+
+export function ExchangeScreen({
+  tokenName,
+  data,
+  news,
+  weights,
+  timeframe,
+  onTimeframeChange,
+  visibleStates,
+  goalHighlights,
+  onDeleteEvent,
+  onDeleteAllDayEvents,
+  isDeletingMultiple,
+  pulse,
+  goal,
+  goalMomentum,
+  notice,
+  onQuickLog,
+  quickDisabled,
+  onPositive,
+  onNegative,
+  onFullscreen,
+  tools,
+  onSetGoal,
+  levelLabel,
+  children,
+}: ExchangeScreenProps) {
+  const { language } = useLanguage();
+  const [tab, setTab] = useState<DeskTab>("chart");
+  const [listMode, setListMode] = useState(false);
+  const [noticeVisible, setNoticeVisible] = useState(true);
+  const [impact, setImpact] = useState(1);
+
+  const quote = useMemo(() => {
+    const series = buildLifeCandles({
+      points: data.map((point) => ({
+        time: Number(point.time),
+        mental: point.mental,
+        physical: point.physical,
+        moral: point.moral,
+        financial: point.financial,
+      })),
+      events: news.map((event) => ({
+        id: event.id,
+        time: Number(event.time),
+        type: event.type,
+        text: event.text,
+        impact: event.impact,
+      })),
+      timeframe,
+      weights,
+      now: Math.floor(Date.now() / 1000),
+    });
+    const last = series.candles[series.candles.length - 1];
+    const previous = series.candles.length > 1 ? series.candles[series.candles.length - 2] : undefined;
+    const change = last ? candleChange(last, previous) : { change: 0, changePercent: 0 };
+    const high = series.candles.reduce((max, candle) => Math.max(max, candle.high), last?.high ?? 0);
+    const low = series.candles.reduce((min, candle) => Math.min(min, candle.low), last?.low ?? 0);
+    const events = series.candles.reduce((sum, candle) => sum + candle.volume, 0);
+    return {
+      close: last?.close ?? 0,
+      change: change.change,
+      changePercent: change.changePercent,
+      high,
+      low,
+      events,
+      empty: series.emptyReason !== "none",
+    };
+  }, [data, news, timeframe, weights]);
+
+  const up = quote.change >= 0;
+  const priceColor = quote.empty ? "text-white" : up ? "text-[#20b26c]" : "text-[#f6465d]";
+  const copy = language === "ru"
+    ? {
+        title: "График",
+        instrument: "Индекс жизни",
+        badge: "ЖИЗНЬ",
+        chart: "График",
+        overview: "Обзор",
+        stats: "Данные",
+        feed: "Лента",
+        high: "МАКС",
+        low: "МИН",
+        events: "СОБЫТИЯ",
+        good: "+ Хорошее",
+        bad: "− Плохое",
+        impact: "Сила",
+        goalEmpty: "Цель ещё не задана",
+        momentum: "Курс к цели",
+        emptyFeed: "Событий пока нет",
+        level: "Уровень",
+      }
+    : {
+        title: "Chart",
+        instrument: "Life index",
+        badge: "LIFE",
+        chart: "Chart",
+        overview: "Overview",
+        stats: "Data",
+        feed: "Feed",
+        high: "HIGH",
+        low: "LOW",
+        events: "EVENTS",
+        good: "+ Good",
+        bad: "− Bad",
+        impact: "Impact",
+        goalEmpty: "No goal yet",
+        momentum: "Goal course",
+        emptyFeed: "No events yet",
+        level: "Level",
+      };
+
+  const tabs: Array<{ id: DeskTab; label: string }> = [
+    { id: "chart", label: copy.chart },
+    { id: "overview", label: copy.overview },
+    { id: "data", label: copy.stats },
+    { id: "feed", label: copy.feed },
+  ];
+
+  return (
+    <section className="flex h-[100dvh] min-h-0 flex-col bg-black text-white lg:h-full" data-testid="exchange-screen">
+      <header className="flex h-11 shrink-0 items-center gap-2 px-2">
+        <button type="button" className="flex h-8 w-8 items-center justify-center text-white" onClick={() => setTab("chart")} aria-label={copy.chart} data-testid="button-exchange-back">
+          <ChevronLeft className="h-5 w-5" />
+        </button>
+        <h2 className="flex-1 text-center text-[16px] font-semibold">{copy.title}</h2>
+        <div className="flex items-center gap-1">
+          {tools}
+          <button type="button" className="flex h-8 w-8 items-center justify-center text-white" onClick={onFullscreen} data-testid="button-exchange-fullscreen" aria-label="Fullscreen">
+            <Maximize2 className="h-4 w-4" />
+          </button>
+        </div>
+      </header>
+
+      <div className="flex items-start justify-between gap-2 px-3 pb-1">
+        <button type="button" className="min-w-0 text-left" onClick={() => setTab("chart")}>
+          <span className="flex items-center gap-1 text-[20px] font-semibold leading-none">
+            <span className="truncate">{tokenName || copy.instrument}</span>
+            <ChevronDown className="h-4 w-4 shrink-0 text-[#848e9c]" />
+          </span>
+          <span className="mt-1 block text-[11px] text-[#848e9c]">{copy.instrument}</span>
+        </button>
+        <div className="flex items-center gap-2">
+          <div className="rounded-md bg-[#13281f] px-2 py-1 text-center leading-tight">
+            <div className="text-[10px] font-semibold text-[#20b26c]">{copy.badge}</div>
+            <div className="font-mono text-[11px] text-[#20b26c]" data-testid="exchange-badge">{pulse.streak}</div>
+          </div>
+          <div className="flex rounded-full bg-[#1e2329] p-0.5">
+            <button type="button" className={`rounded-full px-2.5 py-1 text-[11px] ${!listMode ? "bg-[#2b3139] text-white" : "text-[#848e9c]"}`} onClick={() => { setListMode(false); setTab("chart"); }} data-testid="button-exchange-candles">
+              ▯
+            </button>
+            <button type="button" className={`rounded-full px-2.5 py-1 text-[11px] ${listMode ? "bg-[#2b3139] text-white" : "text-[#848e9c]"}`} onClick={() => { setListMode(true); setTab("feed"); }} data-testid="button-exchange-list">
+              ≡
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div className="flex gap-4 border-b border-white/10 px-3 text-[13px]">
+        {tabs.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            className={`relative pb-2 ${tab === item.id ? "font-semibold text-white" : "text-[#848e9c]"}`}
+            onClick={() => setTab(item.id)}
+            data-testid={`button-exchange-tab-${item.id}`}
+          >
+            {item.label}
+            {tab === item.id ? <span className="absolute inset-x-0 -bottom-px h-0.5 bg-[#f7a600]" /> : null}
+          </button>
+        ))}
+      </div>
+
+      {tab === "chart" && !listMode ? (
+        <>
+          <div className="flex items-start justify-between gap-3 px-3 py-2">
+            <div>
+              <div className={`font-mono text-[30px] font-semibold leading-none ${priceColor}`} data-testid="exchange-price">
+                {quote.close.toFixed(2)}
+              </div>
+              <div className={`mt-1 font-mono text-[13px] ${priceColor}`}>
+                {quote.change > 0 ? "+" : ""}{quote.change.toFixed(2)} {quote.changePercent > 0 ? "+" : ""}{quote.changePercent.toFixed(2)}%
+              </div>
+            </div>
+            <dl className="grid grid-cols-[auto_auto] gap-x-3 gap-y-0.5 text-right font-mono text-[11px]">
+              <dt className="text-[#848e9c]">{copy.high}</dt>
+              <dd>{quote.high.toFixed(2)}</dd>
+              <dt className="text-[#848e9c]">{copy.low}</dt>
+              <dd>{quote.low.toFixed(2)}</dd>
+              <dt className="text-[#848e9c]">{copy.events}</dt>
+              <dd data-testid="exchange-event-count">{quote.events}</dd>
+            </dl>
+          </div>
+          {notice && noticeVisible ? (
+            <div className="mx-3 mb-1 flex items-center gap-2 rounded bg-[#1a1408] px-2 py-1 text-[11px] text-[#f0b90b]" data-testid="exchange-notice">
+              <p className="min-w-0 flex-1 truncate">{notice}</p>
+              <button type="button" onClick={() => setNoticeVisible(false)} aria-label="Close" className="text-[#848e9c]">
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ) : null}
+          <LifeChart
+            presentation="bybit"
+            data={data}
+            news={news}
+            weights={weights}
+            visibleStates={visibleStates}
+            tokenName={tokenName}
+            timeframe={timeframe}
+            onTimeframeChange={onTimeframeChange}
+            goalHighlights={goalHighlights}
+            onDeleteEvent={onDeleteEvent}
+            onDeleteAllDayEvents={onDeleteAllDayEvents}
+            isDeletingMultiple={isDeletingMultiple}
+          />
+        </>
+      ) : null}
+
+      {tab === "overview" ? (
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3">
+          <LifePulseBar pulse={pulse} />
+          <div className="rounded-md border border-white/10 px-3 py-2">
+            <p className="text-[11px] uppercase tracking-wide text-[#848e9c]">{copy.momentum}</p>
+            <p className="mt-1 text-sm">{goal.trim() || copy.goalEmpty}</p>
+            <p className="mt-1 font-mono text-[#20b26c]" data-testid="exchange-goal-percent">
+              {goalMomentum.directional === 0 ? "—" : `${goalMomentum.toward} / ${goalMomentum.directional} · ${goalMomentum.percent}%`}
+            </p>
+            {onSetGoal ? (
+              <button type="button" className="mt-2 text-[12px] text-[#f0b90b]" onClick={onSetGoal}>{language === "ru" ? "Изменить цель" : "Edit goal"}</button>
+            ) : null}
+          </div>
+          {news.length === 0 && onSetGoal ? (
+            <WelcomeCard hasGoal={Boolean(goal.trim())} onSetGoal={onSetGoal} onCustomEvent={onPositive} />
+          ) : null}
+          {children}
+        </div>
+      ) : null}
+
+      {tab === "data" ? (
+        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-3 text-sm">
+          {levelLabel ? <p className="text-[#848e9c]">{copy.level}: <span className="text-white">{levelLabel}</span></p> : null}
+          {(["mental", "physical", "moral", "financial"] as const).map((key) => (
+            <div key={key} className="flex justify-between border-b border-white/5 py-2 font-mono">
+              <span className="text-[#848e9c]">{key}</span>
+              <span>{visibleStates[key] ? "●" : "○"}</span>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
+      {tab === "feed" || (listMode && tab === "chart") ? (
+        <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2" data-testid="exchange-feed">
+          {news.length === 0 ? <p className="text-sm text-[#848e9c]">{copy.emptyFeed}</p> : null}
+          {news.slice().reverse().slice(0, 40).map((event) => (
+            <div key={event.id ?? `${event.time}-${event.text}`} className="flex items-start justify-between gap-3 border-b border-white/5 py-2 text-[13px]">
+              <span className={event.type === "positive" ? "text-[#20b26c]" : "text-[#f6465d]"}>{event.type === "positive" ? "↑" : "↓"} {event.text}</span>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
+      <QuickLogBar compact onLog={onQuickLog} disabled={quickDisabled} />
+
+      <div className="flex shrink-0 items-center gap-2 px-3 pb-[max(0.6rem,env(safe-area-inset-bottom))] pt-1">
+        <button type="button" className="h-11 flex-1 rounded-full bg-[#20b26c] text-[14px] font-semibold text-black" onClick={onPositive} data-testid="button-exchange-positive">
+          {copy.good}
+        </button>
+        <div className="flex h-11 w-[4.5rem] items-center justify-center gap-1 rounded-full bg-[#1e2329] font-mono text-[13px]" data-testid="exchange-impact">
+          <button type="button" className="px-1 text-[#848e9c]" onClick={() => setImpact((value) => Math.max(1, value - 1))} aria-label="-">−</button>
+          <span>{impact}</span>
+          <button type="button" className="px-1 text-[#848e9c]" onClick={() => setImpact((value) => Math.min(10, value + 1))} aria-label="+">+</button>
+        </div>
+        <button type="button" className="h-11 flex-1 rounded-full bg-[#f6465d] text-[14px] font-semibold text-white" onClick={onNegative} data-testid="button-exchange-negative">
+          {copy.bad}
+        </button>
+      </div>
+      <p className="sr-only">{copy.impact}</p>
+    </section>
+  );
+}
