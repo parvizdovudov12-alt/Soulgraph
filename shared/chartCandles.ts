@@ -249,7 +249,7 @@ export function buildLifeCandles(input: {
   const windowBucket = windowSeconds === null
     ? firstReal
     : bucketStart(anchor - windowSeconds, input.timeframe, spanForBuckets);
-  const fillWholeWindow = input.timeframe === "1D" || input.timeframe === "1W";
+  const fillWholeWindow = input.timeframe === "1m" || input.timeframe === "1D" || input.timeframe === "1W";
   const rangeStart = carry || fillWholeWindow ? windowBucket : firstReal;
   const seedPrice = carry
     ? weightedValue(carry, input.weights)

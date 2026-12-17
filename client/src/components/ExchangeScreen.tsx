@@ -4,6 +4,8 @@ import LifeChart, { type NewsEvent, type StateData } from "@/components/LifeChar
 import { LifePulseBar } from "@/components/LifePulseBar";
 import { QuickLogBar } from "@/components/QuickLogBar";
 import { WelcomeCard } from "@/components/WelcomeCard";
+import { IndicatorsSection } from "@/components/control-panel/IndicatorsSection";
+import type { StateKey, StateValues } from "@/components/control-panel/types";
 import { buildLifeCandles, candleChange } from "@shared/chartCandles";
 import type { LifePulse } from "@shared/lifePulse";
 import type { GoalMomentum } from "@shared/goalMomentum";
@@ -21,6 +23,8 @@ interface ExchangeScreenProps {
   timeframe: Timeframe;
   onTimeframeChange: (timeframe: Timeframe) => void;
   visibleStates: { mental: boolean; physical: boolean; moral: boolean; financial: boolean };
+  currentValues: StateValues;
+  onToggleState: (state: StateKey) => void;
   goalHighlights?: { towardIds: string[]; awayIds: string[] };
   onDeleteEvent?: (eventId: string) => void;
   onDeleteAllDayEvents?: (eventIds: string[], onSuccess?: () => void) => void;
@@ -48,6 +52,8 @@ export function ExchangeScreen({
   timeframe,
   onTimeframeChange,
   visibleStates,
+  currentValues,
+  onToggleState,
   goalHighlights,
   onDeleteEvent,
   onDeleteAllDayEvents,
@@ -108,6 +114,16 @@ export function ExchangeScreen({
       empty: series.emptyReason !== "none",
     };
   }, [data, news, timeframe, weights]);
+
+  const indicatorItems = useMemo(
+    () => [
+      { key: "mental" as const, label: language === "ru" ? "Ментальное" : "Mental", color: "#b388ff" },
+      { key: "physical" as const, label: language === "ru" ? "Физическое" : "Physical", color: "#58b8ff" },
+      { key: "moral" as const, label: language === "ru" ? "Душевное" : "Spiritual", color: "#f4c259" },
+      { key: "financial" as const, label: language === "ru" ? "Финансовое" : "Financial", color: "#34c98b" },
+    ],
+    [language],
+  );
 
   const up = quote.change >= 0;
   const priceColor = quote.empty ? "text-white" : up ? "text-[#20b26c]" : "text-[#f6465d]";
@@ -240,6 +256,13 @@ export function ExchangeScreen({
               </button>
             </div>
           ) : null}
+          <IndicatorsSection
+            title={language === "ru" ? "Показатели" : "Indicators"}
+            items={indicatorItems}
+            values={currentValues}
+            visibleStates={visibleStates}
+            onToggleState={onToggleState}
+          />
           <LifeChart
             presentation="bybit"
             data={data}

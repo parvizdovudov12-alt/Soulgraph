@@ -1,6 +1,7 @@
-export type Timeframe = "1D" | "1W" | "1M" | "3M" | "1Y" | "ALL";
+export type Timeframe = "1m" | "1D" | "1W" | "1M" | "3M" | "1Y" | "ALL";
 
-const HOUR = 60 * 60;
+const MINUTE = 60;
+const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
 function toMoscowTime(timestamp: number): Date {
@@ -41,6 +42,8 @@ export function getStartOfIntradayInterval(unixSeconds: number, intervalSeconds:
 
 export function timeframeWindowSeconds(timeframe: Timeframe): number | null {
   switch (timeframe) {
+    case "1m":
+      return HOUR;
     case "1D":
       return DAY;
     case "1W":
@@ -62,6 +65,8 @@ export function timeframeToSeconds(timeframe: Timeframe): number {
 
 export function candleBucketSeconds(timeframe: Timeframe, spanSeconds: number): number {
   switch (timeframe) {
+    case "1m":
+      return MINUTE;
     case "1D":
       return HOUR;
     case "1W":
@@ -94,6 +99,10 @@ export function formatPeriodLabel(unixSeconds: number, timeframe: Timeframe): st
   const hours = moscowDate.getUTCHours().toString().padStart(2, "0");
   const minutes = moscowDate.getUTCMinutes().toString().padStart(2, "0");
 
+  if (timeframe === "1m") {
+    return `${hours}:${minutes}`;
+  }
+
   if (timeframe === "1D" || timeframe === "1W") {
     return `${day}.${month} ${hours}:${minutes}`;
   }
@@ -103,8 +112,32 @@ export function formatPeriodLabel(unixSeconds: number, timeframe: Timeframe): st
 
 export function timeframeButtonLabel(timeframe: Timeframe, language: "ru" | "en"): string {
   const labels = {
-    ru: { "1D": "1Д", "1W": "1Н", "1M": "1М", "3M": "3М", "1Y": "1Г", ALL: "Всё" },
-    en: { "1D": "1D", "1W": "1W", "1M": "1M", "3M": "3M", "1Y": "1Y", ALL: "All" },
+    ru: { "1m": "1мин", "1D": "1Д", "1W": "1Н", "1M": "1мес", "3M": "3мес", "1Y": "1Г", ALL: "Всё" },
+    en: { "1m": "1m", "1D": "1D", "1W": "1W", "1M": "1M", "3M": "3M", "1Y": "1Y", ALL: "All" },
+  } as const;
+  return labels[language][timeframe];
+}
+
+export function timeframeButtonTitle(timeframe: Timeframe, language: "ru" | "en"): string {
+  const labels = {
+    ru: {
+      "1m": "1 минута",
+      "1D": "1 день",
+      "1W": "1 неделя",
+      "1M": "1 месяц",
+      "3M": "3 месяца",
+      "1Y": "1 год",
+      ALL: "Всё время",
+    },
+    en: {
+      "1m": "1 minute",
+      "1D": "1 day",
+      "1W": "1 week",
+      "1M": "1 month",
+      "3M": "3 months",
+      "1Y": "1 year",
+      ALL: "All",
+    },
   } as const;
   return labels[language][timeframe];
 }

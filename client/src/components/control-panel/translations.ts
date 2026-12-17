@@ -94,7 +94,7 @@ export function getControlPanelText(language: string, hasGoal: boolean): Control
       quickStartTask: "Добавь ежедневные задачи",
       quickStartEvent: "Записывай события дня",
       quickStartHint: "Soulgraph работает просто: цель задает направление, задачи и события двигают график.",
-      chartHint: "График как на бирже: свечи, объём событий и перекрестие. 1Д–Всё меняют масштаб, колесо и пальцы приближают, перетаскивание двигает график.",
+      chartHint: "График как на бирже: свечи, объём событий и перекрестие. 1мин–Всё меняют масштаб, колесо и пальцы приближают, перетаскивание двигает график.",
       taskCompletionHint: "Нажми галочку у задачи: она станет выполненной, добавится в события и появится на графике.",
       eventsHintShort: "Положительное - если событие усилило состояние. Отрицательное - если ослабило.",
       indicatorsHint: "Нажми показатель, чтобы показать его линию на графике и увидеть подсказку.",
@@ -195,7 +195,7 @@ export function getControlPanelText(language: string, hasGoal: boolean): Control
     quickStartTask: "Add daily tasks",
     quickStartEvent: "Log daily events",
     quickStartHint: "Soulgraph is simple: the goal sets direction, tasks and events move the chart.",
-    chartHint: "An exchange-style chart with candles, event volume and a crosshair. 1D–All change the range. Scroll, pinch and drag to zoom and pan.",
+    chartHint: "An exchange-style chart with candles, event volume and a crosshair. 1m–All change the range. Scroll, pinch and drag to zoom and pan.",
     taskCompletionHint: "Tap the checkmark: the task is marked done, added to events, and shown on the chart.",
     eventsHintShort: "Positive means it strengthened your state. Negative means it weakened it.",
     indicatorsHint: "Tap an indicator to show its line on the chart and read its hint.",
@@ -208,6 +208,7 @@ export function getControlPanelText(language: string, hasGoal: boolean): Control
 export function getPeriodActionLabel(timeframe: Timeframe, language: string) {
   const labels = {
     ru: {
+      "1m": "Анализ часа",
       "1D": "Анализ дня",
       "1W": "Анализ недели",
       "1M": "Анализ месяца",
@@ -216,6 +217,7 @@ export function getPeriodActionLabel(timeframe: Timeframe, language: string) {
       ALL: "Анализ всего пути",
     },
     en: {
+      "1m": "Hour analysis",
       "1D": "Day analysis",
       "1W": "Week analysis",
       "1M": "Month analysis",

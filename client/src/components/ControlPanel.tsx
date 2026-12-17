@@ -1,26 +1,20 @@
 import { useEffect, useMemo, useState } from "react";
-import { Activity, Coins, Heart, Sparkles } from "lucide-react";
 import HumanStateModel from "./HumanStateModel";
 import { useLanguage } from "@/lib/i18n";
-import { EventsSection } from "./control-panel/EventsSection";
 import { GoalSection } from "./control-panel/GoalSection";
-import { IndicatorsSection } from "./control-panel/IndicatorsSection";
 import { LevelSection } from "./control-panel/LevelSection";
 import { PremiumSection } from "./control-panel/PremiumSection";
 import { PortfolioSection } from "./control-panel/PortfolioSection";
 import { ProfileSection } from "./control-panel/ProfileSection";
 import { getControlPanelText, getPeriodActionLabel } from "./control-panel/translations";
 import { useTwoFactor } from "./control-panel/useTwoFactor";
-import type { ControlPanelProps, FocusZone, StateItem } from "./control-panel/types";
+import type { ControlPanelProps } from "./control-panel/types";
 export type { AiGoalAnalysisResult } from "./control-panel/types";
 
 export default function ControlPanel({
-  visibleStates,
   currentValues,
   news,
-  onToggleState,
   onAddPositiveNews,
-  onAddNegativeNews,
   isAuthenticated,
   avatarUrl,
   tokenName,
@@ -62,7 +56,6 @@ export default function ControlPanel({
   const [isEditingGoal, setIsEditingGoal] = useState(false);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [showAnalysis, setShowAnalysis] = useState(false);
-  const [activeFocusZone, setActiveFocusZone] = useState<FocusZone>(null);
   const [profileExpanded, setProfileExpanded] = useState(false);
   const [goalSectionExpanded, setGoalSectionExpanded] = useState(true);
 
@@ -97,16 +90,6 @@ export default function ControlPanel({
   const periodActionLabel = useMemo(
     () => getPeriodActionLabel(analysisTimeframe, language),
     [analysisTimeframe, language],
-  );
-
-  const stateItems = useMemo<StateItem[]>(
-    () => [
-      { key: "mental", label: t.focus, icon: Sparkles, color: "#9F7AEA" },
-      { key: "physical", label: t.energy, icon: Activity, color: "#4FC3F7" },
-      { key: "moral", label: t.relationships, icon: Heart, color: "#F6C453" },
-      { key: "financial", label: t.finance, icon: Coins, color: "#36C98B" },
-    ],
-    [t.energy, t.finance, t.focus, t.relationships],
   );
 
   const humanState = {
@@ -182,23 +165,8 @@ export default function ControlPanel({
 
         <PremiumSection isAuthenticated={isAuthenticated} />
 
-        <EventsSection
-          t={t}
-          onAddPositiveNews={onAddPositiveNews}
-          onAddNegativeNews={onAddNegativeNews}
-        />
-
-        <IndicatorsSection
-          t={t}
-          stateItems={stateItems}
-          visibleStates={visibleStates}
-          activeFocusZone={activeFocusZone}
-          setActiveFocusZone={setActiveFocusZone}
-          onToggleState={onToggleState}
-        />
-
         <section className="rounded-lg border border-border bg-background/50 p-2" data-testid="human-state-balance">
-          <HumanStateModel {...humanState} activeZone={activeFocusZone} />
+          <HumanStateModel {...humanState} />
         </section>
 
         <PortfolioSection isAuthenticated={isAuthenticated} />
