@@ -8,13 +8,10 @@ import {
   LineSeries,
   LineStyle,
   createChart,
-  createSeriesMarkers,
   createTextWatermark,
   type IChartApi,
   type ISeriesApi,
   type AutoscaleInfo,
-  type ISeriesMarkersPluginApi,
-  type SeriesMarker,
   type SeriesType,
   type Time,
   type UTCTimestamp,
@@ -187,7 +184,6 @@ export default function LifeChart({
   const mainSeriesRef = useRef<ISeriesApi<SeriesType> | null>(null);
   const volumeSeriesRef = useRef<ISeriesApi<"Histogram"> | null>(null);
   const studySeriesRef = useRef<Record<string, ISeriesApi<"Line"> | null>>({});
-  const markersRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
   const indicatorSeriesRef = useRef<Record<keyof typeof STATE_COLORS, ISeriesApi<"Line"> | null>>({
     mental: null,
     physical: null,
@@ -501,8 +497,6 @@ export default function LifeChart({
         lines: [{ text: "SOULGRAPH", color: "rgba(255,255,255,0.055)", fontSize: 34, fontStyle: "bold" }],
       });
     }
-    markersRef.current = createSeriesMarkers(mainSeriesRef.current, []);
-
     (Object.keys(STATE_COLORS) as Array<keyof typeof STATE_COLORS>).forEach((key) => {
       indicatorSeriesRef.current[key] = chart.addSeries(LineSeries, {
         color: STATE_COLORS[key],
@@ -542,7 +536,6 @@ export default function LifeChart({
       chartRef.current = null;
       mainSeriesRef.current = null;
       volumeSeriesRef.current = null;
-      markersRef.current = null;
       studySeriesRef.current = {};
     };
   }, [displayView, language, timeframe]);
@@ -651,22 +644,6 @@ export default function LifeChart({
         priceLineStyle: LineStyle.Dashed,
       });
     }
-
-    const markers: SeriesMarker<Time>[] = candles
-      .filter((candle) => candle.events.length > 0)
-      .map((candle) => {
-        const direction = goalDirection(candle.events, towardIds, awayIds);
-        const up = candleIsUp(candle);
-        const color = direction === "mixed" ? GOLD : direction === "away" ? DOWN : up ? UP : DOWN;
-        return {
-          time: candle.time as UTCTimestamp,
-          position: up ? "aboveBar" : "belowBar",
-          color,
-          shape: up ? "arrowUp" : "arrowDown",
-          text: direction === "toward" ? "к цели" : direction === "away" ? "от цели" : direction === "mixed" ? "±" : "",
-        };
-      });
-    markersRef.current?.setMarkers(markers);
 
     const chartWidth = chartContainerRef.current?.clientWidth ?? 360;
     const spacingCap = timeframe === "1m" ? 7 : 14;
