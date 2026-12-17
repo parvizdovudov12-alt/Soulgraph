@@ -16,7 +16,9 @@ import { timeframeToSeconds } from "@/lib/dateUtils";
 import { eventsInRecentWindow, momentumFromAnalysis } from "@shared/goalMomentum";
 import { computeLifePulse } from "@shared/lifePulse";
 import type { QuickEventPreset } from "@shared/quickEvents";
-import { ExchangeScreen } from "@/components/ExchangeScreen";
+import { ExchangeActionDock, ExchangeScreen } from "@/components/ExchangeScreen";
+import HumanStateModel from "@/components/HumanStateModel";
+import { PortfolioSection } from "@/components/control-panel/PortfolioSection";
 import { analyzeGoalProgress } from "@/lib/goalCoach";
 import { useLanguage } from "@/lib/i18n";
 import { calculateLevelProgress } from "@/lib/levelSystem";
@@ -909,7 +911,7 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
         </div>
       </header>
 
-      <div className={`grid min-h-0 flex-1 grid-cols-1 gap-0 lg:overflow-hidden ${chartFocus ? "" : "lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_23rem]"}`}>
+      <div className={`grid min-h-0 flex-1 grid-cols-1 gap-0 lg:overflow-hidden ${chartFocus ? "" : "lg:grid-cols-[minmax(0,1fr)_24rem] xl:grid-cols-[minmax(0,1fr)_26rem]"}`}>
         <ExchangeScreen
           tokenName={tokenName}
           data={stateData}
@@ -943,6 +945,22 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
             setNewsModalOpen(true);
           }}
           onFullscreen={() => setChartFocus((current) => !current)}
+          chartFocused={chartFocus}
+          afterChart={(
+            <div className="grid grid-cols-1 gap-3 px-3 pb-3 pt-3 lg:grid-cols-2" data-testid="after-chart-modules">
+              <section className="min-w-0" data-testid="human-state-balance">
+                <HumanStateModel
+                  mental={currentValues.mental > 0 ? "good" : "bad"}
+                  spiritual={currentValues.moral > 0 ? "good" : "bad"}
+                  financial={currentValues.financial > 0 ? "good" : "bad"}
+                  physical={currentValues.physical > 0 ? "good" : "bad"}
+                />
+              </section>
+              <div className="min-w-0">
+                <PortfolioSection isAuthenticated={isAuthenticated} />
+              </div>
+            </div>
+          )}
           onSetGoal={() => setGoalEditorToken((current) => current + 1)}
           levelLabel={levelProgress ? `${levelProgress.level}` : undefined}
           tools={(
@@ -958,7 +976,36 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
           )}
         />
 
+        <div className={chartFocus ? "hidden" : "contents"}>
         <ControlPanel
+          leading={(
+            <>
+              <section className="min-w-0" data-testid="human-state-balance-desktop">
+                <HumanStateModel
+                  figureClassName="h-[280px] w-full"
+                  mental={currentValues.mental > 0 ? "good" : "bad"}
+                  spiritual={currentValues.moral > 0 ? "good" : "bad"}
+                  financial={currentValues.financial > 0 ? "good" : "bad"}
+                  physical={currentValues.physical > 0 ? "good" : "bad"}
+                />
+              </section>
+              <PortfolioSection isAuthenticated={isAuthenticated} />
+              <ExchangeActionDock
+                className="overflow-hidden rounded-lg border border-white/10 bg-black"
+                testIdSuffix="-desktop"
+                onQuickLog={handleQuickEvent}
+                quickDisabled={createNewsEventMutation.isPending}
+                onPositive={() => {
+                  setNewsModalType("positive");
+                  setNewsModalOpen(true);
+                }}
+                onNegative={() => {
+                  setNewsModalType("negative");
+                  setNewsModalOpen(true);
+                }}
+              />
+            </>
+          )}
           totalAssets={totalAssets}
           visibleStates={visibleStates}
           currentValues={currentValues}
@@ -1013,6 +1060,7 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
           onToggleDailyTaskPin={handleToggleDailyTaskPin}
           onReorderDailyTasks={handleReorderDailyTasks}
         />
+        </div>
       </div>
 
       <NewsModal open={newsModalOpen} onClose={() => setNewsModalOpen(false)} type={newsModalType} onSubmit={handleAddNews} />

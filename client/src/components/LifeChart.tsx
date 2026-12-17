@@ -747,7 +747,7 @@ export default function LifeChart({
   ];
 
   return (
-    <div className={presentation === "bybit" ? "flex min-h-0 flex-1 flex-col bg-black" : "flex h-[68vh] min-h-[460px] flex-col overflow-hidden rounded-sm border border-white/10 bg-[#0b0e11] shadow-[0_18px_70px_rgba(0,0,0,0.45)] sm:h-[62vh] lg:h-full lg:min-h-0"} data-testid="life-chart">
+    <div className={presentation === "bybit" ? "flex h-full min-h-0 flex-1 flex-col bg-black" : "flex h-[68vh] min-h-[460px] flex-col overflow-hidden rounded-sm border border-white/10 bg-[#0b0e11] shadow-[0_18px_70px_rgba(0,0,0,0.45)] sm:h-[62vh] lg:h-full lg:min-h-0"} data-testid="life-chart">
       {presentation === "bybit" ? (
         <>
           <div className="flex shrink-0 items-center gap-2 px-3 py-1 text-[12px] text-[#848e9c]">
@@ -831,7 +831,7 @@ export default function LifeChart({
       </div>
       ) : null}
 
-      <div className={`relative min-h-0 flex-1 bg-black ${presentation === "bybit" ? "min-h-[280px]" : "bg-[#0b0e11]"}`}>
+      <div className={`relative min-h-0 flex-1 ${presentation === "bybit" ? "bg-black" : "min-h-[280px] bg-[#0b0e11]"}`}>
         <div
           ref={chartContainerRef}
           className="absolute inset-0"

@@ -1,10 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
-import HumanStateModel from "./HumanStateModel";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useLanguage } from "@/lib/i18n";
+import { AiSubscriptionSection } from "./control-panel/AiSubscriptionSection";
 import { GoalSection } from "./control-panel/GoalSection";
 import { LevelSection } from "./control-panel/LevelSection";
-import { PremiumSection } from "./control-panel/PremiumSection";
-import { PortfolioSection } from "./control-panel/PortfolioSection";
 import { ProfileSection } from "./control-panel/ProfileSection";
 import { getControlPanelText, getPeriodActionLabel } from "./control-panel/translations";
 import { useTwoFactor } from "./control-panel/useTwoFactor";
@@ -12,7 +10,6 @@ import type { ControlPanelProps } from "./control-panel/types";
 export type { AiGoalAnalysisResult } from "./control-panel/types";
 
 export default function ControlPanel({
-  currentValues,
   news,
   onAddPositiveNews,
   isAuthenticated,
@@ -48,7 +45,8 @@ export default function ControlPanel({
   onDeleteDailyTask,
   onToggleDailyTaskPin,
   onReorderDailyTasks,
-}: ControlPanelProps) {
+  leading,
+}: ControlPanelProps & { leading?: ReactNode }) {
   const { language } = useLanguage();
   const [draftGoal, setDraftGoal] = useState(goal);
   const [draftDisplayName, setDraftDisplayName] = useState(profileDisplayName ?? "");
@@ -58,6 +56,7 @@ export default function ControlPanel({
   const [showAnalysis, setShowAnalysis] = useState(false);
   const [profileExpanded, setProfileExpanded] = useState(false);
   const [goalSectionExpanded, setGoalSectionExpanded] = useState(true);
+  const [goalEditorKick, setGoalEditorKick] = useState(0);
 
   const t = useMemo(() => getControlPanelText(language, Boolean(goal.trim())), [goal, language]);
   const twoFactor = useTwoFactor(twoFactorEnabled, t);
@@ -75,7 +74,7 @@ export default function ControlPanel({
   }, [profileBio]);
 
   useEffect(() => {
-    if (!openGoalEditorToken) {
+    if (!openGoalEditorToken && !goalEditorKick) {
       return;
     }
 
@@ -85,24 +84,19 @@ export default function ControlPanel({
       document.getElementById("goal-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
     return () => cancelAnimationFrame(frame);
-  }, [openGoalEditorToken]);
+  }, [openGoalEditorToken, goalEditorKick]);
 
   const periodActionLabel = useMemo(
     () => getPeriodActionLabel(analysisTimeframe, language),
     [analysisTimeframe, language],
   );
 
-  const humanState = {
-    mental: currentValues.mental > 0 ? "good" : "bad",
-    spiritual: currentValues.moral > 0 ? "good" : "bad",
-    financial: currentValues.financial > 0 ? "good" : "bad",
-    physical: currentValues.physical > 0 ? "good" : "bad",
-  } as const;
-
   return (
     <aside className="w-full border-t border-border bg-card p-3 md:p-4 lg:h-full lg:min-h-0 lg:border-l lg:border-t-0 lg:overflow-y-auto">
-      <div className="space-y-4">
+      <div className="flex flex-col gap-4">
+        {leading ? <div className="order-1 hidden flex-col gap-4 lg:flex">{leading}</div> : null}
         {isAuthenticated ? (
+          <div className="order-2 lg:order-3">
           <ProfileSection
             t={t}
             avatarUrl={avatarUrl}
@@ -122,8 +116,10 @@ export default function ControlPanel({
             isSavingProfile={isSavingProfile}
             twoFactor={twoFactor}
           />
+          </div>
         ) : null}
 
+        <div className="order-3 lg:order-4">
         <GoalSection
           t={t}
           goal={goal}
@@ -142,12 +138,6 @@ export default function ControlPanel({
           periodActionLabel={periodActionLabel}
           isExpanded={goalSectionExpanded}
           setIsExpanded={setGoalSectionExpanded}
-          aiGoalAnalysis={aiGoalAnalysis}
-          isLoadingAiGoalAnalysis={isLoadingAiGoalAnalysis}
-          aiGoalAnalysisError={aiGoalAnalysisError}
-          onRunAiAnalysis={onRunAiAnalysis}
-          eventCount={Array.isArray(news) ? news.length : 0}
-          onAddEvent={onAddPositiveNews}
           dailyTasks={dailyTasks}
           todayKey={todayKey}
           draftTask={draftTask}
@@ -160,16 +150,29 @@ export default function ControlPanel({
           onToggleDailyTaskPin={onToggleDailyTaskPin}
           onReorderDailyTasks={onReorderDailyTasks}
         />
+        </div>
 
+        <div className="order-4 lg:order-2">
+        <AiSubscriptionSection
+          t={t}
+          isAuthenticated={isAuthenticated}
+          hasGoal={Boolean(goal.trim())}
+          eventCount={Array.isArray(news) ? news.length : 0}
+          onRunAiAnalysis={onRunAiAnalysis}
+          onAddEvent={onAddPositiveNews}
+          onSetGoal={() => {
+            setGoalSectionExpanded(true);
+            setGoalEditorKick((current) => current + 1);
+          }}
+          aiGoalAnalysis={aiGoalAnalysis}
+          isLoadingAiGoalAnalysis={isLoadingAiGoalAnalysis}
+          aiGoalAnalysisError={aiGoalAnalysisError}
+        />
+        </div>
+
+        <div className="order-5">
         <LevelSection t={t} levelProgress={levelProgress} />
-
-        <PremiumSection isAuthenticated={isAuthenticated} />
-
-        <section className="rounded-lg border border-border bg-background/50 p-2" data-testid="human-state-balance">
-          <HumanStateModel {...humanState} />
-        </section>
-
-        <PortfolioSection isAuthenticated={isAuthenticated} />
+        </div>
       </div>
     </aside>
   );
