@@ -17,6 +17,8 @@ import { eventsInRecentWindow, momentumFromAnalysis } from "@shared/goalMomentum
 import { computeLifePulse } from "@shared/lifePulse";
 import type { QuickEventPreset } from "@shared/quickEvents";
 import { ExchangeScreen } from "@/components/ExchangeScreen";
+import HumanStateModel from "@/components/HumanStateModel";
+import { PortfolioSection } from "@/components/control-panel/PortfolioSection";
 import { analyzeGoalProgress } from "@/lib/goalCoach";
 import { useLanguage } from "@/lib/i18n";
 import { calculateLevelProgress } from "@/lib/levelSystem";
@@ -943,6 +945,22 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
             setNewsModalOpen(true);
           }}
           onFullscreen={() => setChartFocus((current) => !current)}
+          chartFocused={chartFocus}
+          afterChart={(
+            <div className="grid grid-cols-1 gap-3 px-3 pb-3 pt-3 lg:grid-cols-2" data-testid="after-chart-modules">
+              <section className="min-w-0" data-testid="human-state-balance">
+                <HumanStateModel
+                  mental={currentValues.mental > 0 ? "good" : "bad"}
+                  spiritual={currentValues.moral > 0 ? "good" : "bad"}
+                  financial={currentValues.financial > 0 ? "good" : "bad"}
+                  physical={currentValues.physical > 0 ? "good" : "bad"}
+                />
+              </section>
+              <div className="min-w-0">
+                <PortfolioSection isAuthenticated={isAuthenticated} />
+              </div>
+            </div>
+          )}
           onSetGoal={() => setGoalEditorToken((current) => current + 1)}
           levelLabel={levelProgress ? `${levelProgress.level}` : undefined}
           tools={(

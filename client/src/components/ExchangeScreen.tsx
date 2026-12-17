@@ -38,6 +38,8 @@ interface ExchangeScreenProps {
   onPositive: () => void;
   onNegative: () => void;
   onFullscreen?: () => void;
+  chartFocused?: boolean;
+  afterChart?: ReactNode;
   tools?: ReactNode;
   onSetGoal?: () => void;
   levelLabel?: string;
@@ -67,6 +69,8 @@ export function ExchangeScreen({
   onPositive,
   onNegative,
   onFullscreen,
+  chartFocused = false,
+  afterChart,
   tools,
   onSetGoal,
   levelLabel,
@@ -228,6 +232,7 @@ export function ExchangeScreen({
         ))}
       </div>
 
+      <div className={`min-h-0 flex-1 overflow-y-auto ${chartFocused ? "flex flex-col" : ""}`}>
       {tab === "chart" && !listMode ? (
         <>
           <div className="flex items-start justify-between gap-3 px-3 py-2">
@@ -263,25 +268,28 @@ export function ExchangeScreen({
             visibleStates={visibleStates}
             onToggleState={onToggleState}
           />
-          <LifeChart
-            presentation="bybit"
-            data={data}
-            news={news}
-            weights={weights}
-            visibleStates={visibleStates}
-            tokenName={tokenName}
-            timeframe={timeframe}
-            onTimeframeChange={onTimeframeChange}
-            goalHighlights={goalHighlights}
-            onDeleteEvent={onDeleteEvent}
-            onDeleteAllDayEvents={onDeleteAllDayEvents}
-            isDeletingMultiple={isDeletingMultiple}
-          />
+          <div className={chartFocused ? "flex min-h-[320px] flex-1 flex-col" : "flex h-[min(44dvh,440px)] min-h-[360px] shrink-0 flex-col"}>
+            <LifeChart
+              presentation="bybit"
+              data={data}
+              news={news}
+              weights={weights}
+              visibleStates={visibleStates}
+              tokenName={tokenName}
+              timeframe={timeframe}
+              onTimeframeChange={onTimeframeChange}
+              goalHighlights={goalHighlights}
+              onDeleteEvent={onDeleteEvent}
+              onDeleteAllDayEvents={onDeleteAllDayEvents}
+              isDeletingMultiple={isDeletingMultiple}
+            />
+          </div>
+          {afterChart}
         </>
       ) : null}
 
       {tab === "overview" ? (
-        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3">
+        <div className="space-y-3 px-3 py-3">
           <LifePulseBar pulse={pulse} />
           <div className="rounded-md border border-white/10 px-3 py-2">
             <p className="text-[11px] uppercase tracking-wide text-[#848e9c]">{copy.momentum}</p>
@@ -301,7 +309,7 @@ export function ExchangeScreen({
       ) : null}
 
       {tab === "data" ? (
-        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-3 text-sm">
+        <div className="space-y-2 px-3 py-3 text-sm">
           {levelLabel ? <p className="text-[#848e9c]">{copy.level}: <span className="text-white">{levelLabel}</span></p> : null}
           {(["mental", "physical", "moral", "financial"] as const).map((key) => (
             <div key={key} className="flex justify-between border-b border-white/5 py-2 font-mono">
@@ -313,7 +321,7 @@ export function ExchangeScreen({
       ) : null}
 
       {tab === "feed" || (listMode && tab === "chart") ? (
-        <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2" data-testid="exchange-feed">
+        <div className="px-3 py-2" data-testid="exchange-feed">
           {news.length === 0 ? <p className="text-sm text-[#848e9c]">{copy.emptyFeed}</p> : null}
           {news.slice().reverse().slice(0, 40).map((event) => (
             <div key={event.id ?? `${event.time}-${event.text}`} className="flex items-start justify-between gap-3 border-b border-white/5 py-2 text-[13px]">
@@ -322,6 +330,7 @@ export function ExchangeScreen({
           ))}
         </div>
       ) : null}
+      </div>
 
       <QuickLogBar compact onLog={onQuickLog} disabled={quickDisabled} />
 
