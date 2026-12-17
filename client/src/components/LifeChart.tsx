@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useRef, useState } from "react";
+﻿import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   AreaSeries,
   CandlestickSeries,
@@ -6,8 +6,10 @@ import {
   CrosshairMode,
   HistogramSeries,
   LineSeries,
+  LineStyle,
   createChart,
   createSeriesMarkers,
+  createTextWatermark,
   type IChartApi,
   type ISeriesApi,
   type AutoscaleInfo,
@@ -22,6 +24,7 @@ import NewsPopup from "./NewsPopup";
 import { formatPeriodLabel, type Timeframe } from "@/lib/dateUtils";
 import { useLanguage } from "@/lib/i18n";
 import { buildLifeCandles, candleChange, type ChartEvent, type LifeCandle } from "@shared/chartCandles";
+import { bollingerSeries, emaSeries, kdjSeries, lastNumber, macdSeries, parabolicSar, smaSeries } from "@shared/chartIndicators";
 import { timeframeButtonLabel } from "@shared/chartTime";
 
 export interface StateData {
@@ -82,14 +85,20 @@ interface LifeChartProps {
     towardIds: string[];
     awayIds: string[];
   };
+  presentation?: "classic" | "bybit";
+  children?: ReactNode;
 }
 
 type ChartView = "candles" | "line" | "area";
 type GoalDirection = "toward" | "away" | "mixed";
+type OverlayKey = "ma" | "ema" | "boll" | "sar";
+type BottomStudy = "mavol" | "macd" | "kdj";
+
+const MA_COLORS = { ma7: "#f0b90b", ma14: "#b388ff", ma28: "#5b8def" } as const;
 
 const TIMEFRAMES: Timeframe[] = ["1D", "1W", "1M", "3M", "1Y", "ALL"];
-const UP = "#20b26c";
-const DOWN = "#ef454a";
+const UP = "#20B26C";
+const DOWN = "#EF454A";
 const GOLD = "#f7a600";
 const GRID = "rgba(255,255,255,0.045)";
 const MUTED = "#848e9c";
@@ -128,6 +137,16 @@ function indicatorAutoscale(visible: boolean) {
   return (baseImplementation: () => AutoscaleInfo | null) => (visible ? baseImplementation() : null);
 }
 
+function studyLine(candles: LifeCandle[], values: Array<number | null>) {
+  const points: { time: UTCTimestamp; value: number }[] = [];
+  candles.forEach((candle, index) => {
+    const value = values[index];
+    if (value == null || !Number.isFinite(value)) return;
+    points.push({ time: candle.time as UTCTimestamp, value });
+  });
+  return points;
+}
+
 function formatSigned(value: number, digits = 2) {
   const text = value.toFixed(digits);
   return value > 0 ? `+${text}` : text;
@@ -146,11 +165,16 @@ export default function LifeChart({
   onDeleteAllDayEvents,
   isDeletingMultiple = false,
   goalHighlights,
+  presentation = "classic",
+  children,
 }: LifeChartProps) {
   const { language } = useLanguage();
   const [view, setView] = useState<ChartView>(chartType === "line" ? "line" : "candles");
+  const [overlays, setOverlays] = useState<Record<OverlayKey, boolean>>({ ma: true, ema: false, boll: false, sar: false });
+  const [bottomStudy, setBottomStudy] = useState<BottomStudy>("mavol");
   const [hoverTime, setHoverTime] = useState<number | null>(null);
   const [rings, setRings] = useState<Array<{ key: string; x: number; y: number; direction: GoalDirection }>>([]);
+  const [extremes, setExtremes] = useState<{ high: { x: number; y: number; value: number }; low: { x: number; y: number; value: number } } | null>(null);
   const [selectedNews, setSelectedNews] = useState<NewsEvent[]>([]);
   const [popupPosition, setPopupPosition] = useState({ x: 0, y: 0 });
 
@@ -158,6 +182,7 @@ export default function LifeChart({
   const chartRef = useRef<IChartApi | null>(null);
   const mainSeriesRef = useRef<ISeriesApi<SeriesType> | null>(null);
   const volumeSeriesRef = useRef<ISeriesApi<"Histogram"> | null>(null);
+  const studySeriesRef = useRef<Record<string, ISeriesApi<"Line"> | null>>({});
   const markersRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
   const indicatorSeriesRef = useRef<Record<keyof typeof STATE_COLORS, ISeriesApi<"Line"> | null>>({
     mental: null,
@@ -220,6 +245,7 @@ export default function LifeChart({
     const series = mainSeriesRef.current;
     if (!chart || !series) {
       setRings([]);
+      setExtremes(null);
       return;
     }
 
@@ -233,6 +259,29 @@ export default function LifeChart({
       next.push({ key: `${candle.time}-${direction}`, x, y, direction });
     }
     setRings(next);
+    const priced = candlesRef.current.filter((candle) => Number.isFinite(candle.high) && Number.isFinite(candle.low));
+    if (priced.length === 0) {
+      setExtremes(null);
+      return;
+    }
+    let highCandle = priced[0];
+    let lowCandle = priced[0];
+    for (const candle of priced) {
+      if (candle.high > highCandle.high) highCandle = candle;
+      if (candle.low < lowCandle.low) lowCandle = candle;
+    }
+    const highX = chart.timeScale().timeToCoordinate(highCandle.time as UTCTimestamp);
+    const highY = series.priceToCoordinate(highCandle.high);
+    const lowX = chart.timeScale().timeToCoordinate(lowCandle.time as UTCTimestamp);
+    const lowY = series.priceToCoordinate(lowCandle.low);
+    if (highX === null || highY === null || lowX === null || lowY === null) {
+      setExtremes(null);
+      return;
+    }
+    setExtremes({
+      high: { x: highX, y: highY, value: highCandle.high },
+      low: { x: lowX, y: lowY, value: lowCandle.low },
+    });
   };
 
   const openEvents = (events: ChartEvent[], clientX: number, clientY: number) => {
@@ -300,39 +349,39 @@ export default function LifeChart({
       height: container.clientHeight,
       autoSize: true,
       layout: {
-        background: { type: ColorType.Solid, color: "#0b0e11" },
+        background: { type: ColorType.Solid, color: "#000000" },
         textColor: MUTED,
         fontSize: 11,
         fontFamily: "'Inter', system-ui, sans-serif",
         attributionLogo: false,
       },
       grid: {
-        vertLines: { color: GRID },
-        horzLines: { color: GRID },
+        vertLines: { color: "rgba(255,255,255,0.04)" },
+        horzLines: { color: "rgba(255,255,255,0.04)" },
       },
       crosshair: {
         mode: CrosshairMode.Magnet,
         vertLine: {
-          color: "rgba(255,255,255,0.22)",
+          color: "rgba(132,142,156,0.65)",
           width: 1,
-          style: 3,
+          style: LineStyle.Dashed,
           labelBackgroundColor: "#1e2329",
         },
         horzLine: {
-          color: "rgba(255,255,255,0.16)",
+          color: "rgba(132,142,156,0.65)",
           width: 1,
-          style: 3,
+          style: LineStyle.Dashed,
           labelBackgroundColor: "#1e2329",
         },
       },
       timeScale: {
-        borderColor: "rgba(255,255,255,0.08)",
+        borderColor: "rgba(255,255,255,0.06)",
         timeVisible: timeframe === "1D" || timeframe === "1W",
         secondsVisible: false,
-        rightOffset: 4,
-        barSpacing: 12,
-        minBarSpacing: 4,
-        maxBarSpacing: 22,
+        rightOffset: 3,
+        barSpacing: 8,
+        minBarSpacing: 2,
+        maxBarSpacing: 14,
         shiftVisibleRangeOnNewBar: true,
       },
       rightPriceScale: {
@@ -362,13 +411,15 @@ export default function LifeChart({
       mainSeriesRef.current = chart.addSeries(CandlestickSeries, {
         upColor: UP,
         downColor: DOWN,
-        borderUpColor: UP,
-        borderDownColor: DOWN,
+        borderVisible: false,
+        wickVisible: true,
         wickUpColor: UP,
         wickDownColor: DOWN,
         priceLineVisible: true,
         lastValueVisible: true,
+        priceLineWidth: 1,
         priceLineColor: UP,
+        priceLineStyle: LineStyle.Dashed,
         priceFormat,
       });
     } else if (displayView === "area") {
@@ -380,6 +431,7 @@ export default function LifeChart({
         priceLineVisible: true,
         lastValueVisible: true,
         priceLineColor: GOLD,
+        priceLineStyle: LineStyle.Dashed,
         priceFormat,
       });
     } else {
@@ -389,6 +441,7 @@ export default function LifeChart({
         priceLineVisible: true,
         lastValueVisible: true,
         priceLineColor: GOLD,
+        priceLineStyle: LineStyle.Dashed,
         crosshairMarkerVisible: true,
         crosshairMarkerRadius: 4,
         priceFormat,
@@ -410,6 +463,39 @@ export default function LifeChart({
       visible: false,
       borderVisible: false,
     });
+    const addStudy = (id: string, color: string, scale: "right" | "volume", style: LineStyle = LineStyle.Solid) => {
+      studySeriesRef.current[id] = chart.addSeries(LineSeries, {
+        color,
+        lineWidth: 1,
+        lineStyle: style,
+        priceScaleId: scale === "volume" ? "volume" : undefined,
+        priceLineVisible: false,
+        lastValueVisible: false,
+        crosshairMarkerVisible: false,
+        visible: false,
+      });
+    };
+    addStudy("ma7", MA_COLORS.ma7, "right");
+    addStudy("ma14", MA_COLORS.ma14, "right");
+    addStudy("ma28", MA_COLORS.ma28, "right");
+    addStudy("ema", "#ff9f0a", "right");
+    addStudy("bollMid", "#d1d4dc", "right");
+    addStudy("bollUp", "#848e9c", "right", LineStyle.Dashed);
+    addStudy("bollDown", "#848e9c", "right", LineStyle.Dashed);
+    addStudy("sar", "#f7f7f7", "right", LineStyle.Dotted);
+    addStudy("vol5", "#f0b90b", "volume");
+    addStudy("vol10", "#b388ff", "volume");
+    addStudy("macd", "#5b8def", "volume");
+    addStudy("signal", "#f0b90b", "volume");
+    addStudy("k", "#f0b90b", "volume");
+    addStudy("d", "#b388ff", "volume");
+    if (chart.panes()[0]) {
+      createTextWatermark(chart.panes()[0], {
+        horzAlign: "center",
+        vertAlign: "center",
+        lines: [{ text: "SOULGRAPH", color: "rgba(255,255,255,0.055)", fontSize: 34, fontStyle: "bold" }],
+      });
+    }
     markersRef.current = createSeriesMarkers(mainSeriesRef.current, []);
 
     (Object.keys(STATE_COLORS) as Array<keyof typeof STATE_COLORS>).forEach((key) => {
@@ -452,6 +538,7 @@ export default function LifeChart({
       mainSeriesRef.current = null;
       volumeSeriesRef.current = null;
       markersRef.current = null;
+      studySeriesRef.current = {};
     };
   }, [displayView, language, timeframe]);
 
@@ -480,11 +567,62 @@ export default function LifeChart({
       })));
     }
 
-    volumeSeries.setData(candles.filter((candle) => candle.volume > 0).map((candle) => ({
-      time: candle.time as UTCTimestamp,
-      value: candle.volume,
-      color: candleIsUp(candle) ? "rgba(32,178,108,0.5)" : "rgba(239,69,74,0.5)",
-    })));
+    const closes = candles.map((candle) => candle.close);
+    const highs = candles.map((candle) => candle.high);
+    const lows = candles.map((candle) => candle.low);
+    const volumes = candles.map((candle) => candle.volume);
+    const ma7 = smaSeries(closes, 7);
+    const ma14 = smaSeries(closes, 14);
+    const ma28 = smaSeries(closes, 28);
+    const ema = emaSeries(closes, 7);
+    const bands = bollingerSeries(closes, 20, 2);
+    const sar = parabolicSar(highs, lows);
+    const vol5 = smaSeries(volumes, 5);
+    const vol10 = smaSeries(volumes, 10);
+    const macd = macdSeries(closes);
+    const kdj = kdjSeries(highs, lows, closes);
+    const show = (id: string, visible: boolean, values: Array<number | null>) => {
+      const series = studySeriesRef.current[id];
+      if (!series) return;
+      series.applyOptions({ visible });
+      series.setData(visible ? studyLine(candles, values) : []);
+    };
+    show("ma7", overlays.ma, ma7);
+    show("ma14", overlays.ma, ma14);
+    show("ma28", overlays.ma, ma28);
+    show("ema", overlays.ema, ema);
+    show("bollMid", overlays.boll, bands.middle);
+    show("bollUp", overlays.boll, bands.upper);
+    show("bollDown", overlays.boll, bands.lower);
+    show("sar", overlays.sar, sar);
+    show("vol5", bottomStudy === "mavol", vol5);
+    show("vol10", bottomStudy === "mavol", vol10);
+    show("macd", bottomStudy === "macd", macd.macd);
+    show("signal", bottomStudy === "macd", macd.signal);
+    show("k", bottomStudy === "kdj", kdj.k);
+    show("d", bottomStudy === "kdj", kdj.d);
+    if (bottomStudy === "macd") {
+      volumeSeries.applyOptions({ visible: true });
+      volumeSeries.setData(candles.flatMap((candle, index) => {
+        const value = macd.histogram[index];
+        if (value == null) return [];
+        return [{
+          time: candle.time as UTCTimestamp,
+          value,
+          color: value >= 0 ? "rgba(32,178,108,0.7)" : "rgba(239,69,74,0.7)",
+        }];
+      }));
+    } else if (bottomStudy === "kdj") {
+      volumeSeries.applyOptions({ visible: false });
+      volumeSeries.setData([]);
+    } else {
+      volumeSeries.applyOptions({ visible: true });
+      volumeSeries.setData(candles.filter((candle) => candle.volume > 0).map((candle) => ({
+        time: candle.time as UTCTimestamp,
+        value: candle.volume,
+        color: candleIsUp(candle) ? UP : DOWN,
+      })));
+    }
 
     (Object.keys(STATE_COLORS) as Array<keyof typeof STATE_COLORS>).forEach((key) => {
       indicatorSeriesRef.current[key]?.setData(candles.map((candle) => ({
@@ -495,11 +633,17 @@ export default function LifeChart({
 
     const last = candles[candles.length - 1];
     if (last && displayView === "candles") {
-      const up = last.close >= last.open;
+      const up = candleIsUp(last);
       mainSeries.applyOptions({
         priceLineColor: up ? UP : DOWN,
+        priceLineStyle: LineStyle.Dashed,
         upColor: UP,
         downColor: DOWN,
+      });
+    } else if (last) {
+      mainSeries.applyOptions({
+        priceLineColor: changeUp ? UP : DOWN,
+        priceLineStyle: LineStyle.Dashed,
       });
     }
 
@@ -519,21 +663,17 @@ export default function LifeChart({
       });
     markersRef.current?.setMarkers(markers);
 
-    const sparseBars = timeframe === "1D" ? 16 : timeframe === "1W" ? 18 : 0;
+    const chartWidth = chartContainerRef.current?.clientWidth ?? 360;
+    const spacingCap = 14;
+    const fittedSpacing = Math.min(spacingCap, Math.max(3, (chartWidth - 72) / Math.max(candles.length, 1)));
+    chart.timeScale().applyOptions({ barSpacing: fittedSpacing, rightOffset: 2 });
     if (built.emptyReason === "no-events") {
       mainSeries.priceScale().applyOptions({ autoScale: false });
       mainSeries.priceScale().setVisibleRange({ from: -20, to: 20 });
       chart.timeScale().fitContent();
     } else if (!preserveRangeRef.current || !logicalRange) {
       mainSeries.priceScale().applyOptions({ autoScale: true });
-      if (sparseBars > 0 && candles.length < sparseBars) {
-        chart.timeScale().setVisibleLogicalRange({
-          from: candles.length - sparseBars,
-          to: candles.length + 3,
-        });
-      } else {
-        chart.timeScale().fitContent();
-      }
+      chart.timeScale().fitContent();
     } else if (atEnd) {
       chart.timeScale().scrollToRealTime();
     } else {
@@ -542,7 +682,7 @@ export default function LifeChart({
 
     preserveRangeRef.current = true;
     requestAnimationFrame(() => updateRingsRef.current());
-  }, [awayIds, built, displayView, timeframe, towardIds]);
+  }, [awayIds, bottomStudy, built, displayView, overlays, timeframe, towardIds]);
 
   useEffect(() => {
     (Object.keys(STATE_COLORS) as Array<keyof typeof STATE_COLORS>).forEach((key) => {
@@ -552,6 +692,18 @@ export default function LifeChart({
       });
     });
   }, [visibleStates]);
+
+  const studyReadout = useMemo(() => {
+    const closes = built.candles.map((candle) => candle.close);
+    const volumes = built.candles.map((candle) => candle.volume);
+    return {
+      ma7: lastNumber(smaSeries(closes, 7)),
+      ma14: lastNumber(smaSeries(closes, 14)),
+      ma28: lastNumber(smaSeries(closes, 28)),
+      vol5: lastNumber(smaSeries(volumes, 5)),
+      vol10: lastNumber(smaSeries(volumes, 10)),
+    };
+  }, [built.candles]);
 
   const copy = language === "ru"
     ? {
@@ -599,8 +751,52 @@ export default function LifeChart({
   const hasGoalHighlights = towardIds.size > 0 || awayIds.size > 0;
   const hoveredEvents = hoverTime !== null ? activeCandle?.events ?? [] : [];
 
+  const formatStudy = (value: number | null) => (value == null ? "—" : value.toFixed(2));
+  const overlayButtons: Array<{ id: OverlayKey; label: string }> = [
+    { id: "ma", label: "MA" },
+    { id: "ema", label: "EMA" },
+    { id: "boll", label: "BOLL" },
+    { id: "sar", label: "SAR" },
+  ];
+  const bottomButtons: Array<{ id: BottomStudy; label: string }> = [
+    { id: "mavol", label: "MAVOL" },
+    { id: "macd", label: "MACD" },
+    { id: "kdj", label: "KDJ" },
+  ];
+
   return (
-    <div className="flex h-[68vh] min-h-[460px] flex-col overflow-hidden rounded-sm border border-white/10 bg-[#0b0e11] shadow-[0_18px_70px_rgba(0,0,0,0.45)] sm:h-[62vh] lg:h-full lg:min-h-0" data-testid="life-chart">
+    <div className={presentation === "bybit" ? "flex min-h-0 flex-1 flex-col bg-black" : "flex h-[68vh] min-h-[460px] flex-col overflow-hidden rounded-sm border border-white/10 bg-[#0b0e11] shadow-[0_18px_70px_rgba(0,0,0,0.45)] sm:h-[62vh] lg:h-full lg:min-h-0"} data-testid="life-chart">
+      {presentation === "bybit" ? (
+        <>
+          <div className="flex shrink-0 items-center gap-2 px-3 py-1 text-[12px] text-[#848e9c]">
+            <span className="shrink-0">{language === "ru" ? "Срок" : "Range"}</span>
+            <div className="flex min-w-0 gap-3 overflow-x-auto">
+              {TIMEFRAMES.map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  className={`shrink-0 ${timeframe === option ? "font-semibold text-white" : ""}`}
+                  onClick={() => onTimeframeChange?.(option)}
+                  data-testid={`button-chart-timeframe-${option.toLowerCase()}`}
+                >
+                  {timeframeButtonLabel(option, language)}
+                </button>
+              ))}
+            </div>
+            <div className="ml-auto flex shrink-0 items-center gap-1">
+              <button type="button" className="flex h-6 w-6 items-center justify-center text-[#848e9c]" onClick={() => zoomChart("out")} data-testid="button-chart-zoom-out" title={copy.zoomOut}><Minus className="h-3.5 w-3.5" /></button>
+              <button type="button" className="flex h-6 w-6 items-center justify-center text-[#848e9c]" onClick={() => zoomChart("in")} data-testid="button-chart-zoom-in" title={copy.zoomIn}><Plus className="h-3.5 w-3.5" /></button>
+              <button type="button" className="flex h-6 w-6 items-center justify-center text-[#848e9c]" onClick={goToLatest} data-testid="button-chart-latest" title={copy.latest}><Expand className="h-3.5 w-3.5" /></button>
+            </div>
+          </div>
+          <div className="flex shrink-0 gap-3 overflow-x-auto px-3 pb-1 font-mono text-[11px]" data-testid="chart-ma-legend">
+            <span className="text-[#f0b90b]">MA7: {formatStudy(studyReadout.ma7)}</span>
+            <span className="text-[#b388ff]">MA14: {formatStudy(studyReadout.ma14)}</span>
+            <span className="text-[#5b8def]">MA28: {formatStudy(studyReadout.ma28)}</span>
+          </div>
+        </>
+      ) : null}
+      {presentation === "classic" ? (
       <div className="flex shrink-0 flex-col gap-1 border-b border-white/10 bg-[#0b0e11] px-2 py-1.5 sm:flex-row sm:items-center sm:justify-between sm:px-3">
         <div className="min-w-0 overflow-x-auto">
           <div className="flex w-max items-center gap-1 text-[12px] font-semibold text-[#848e9c]">
@@ -649,8 +845,9 @@ export default function LifeChart({
           </button>
         </div>
       </div>
+      ) : null}
 
-      <div className="relative min-h-0 flex-1 bg-[#0b0e11]">
+      <div className={`relative min-h-0 flex-1 bg-black ${presentation === "bybit" ? "min-h-[280px]" : "bg-[#0b0e11]"}`}>
         <div
           ref={chartContainerRef}
           className="absolute inset-0"
@@ -659,7 +856,19 @@ export default function LifeChart({
         />
         <div className="pointer-events-none absolute bottom-7 right-0 z-20 h-[24%] w-16 bg-[#0b0e11]" aria-hidden />
 
+        {presentation === "bybit" && extremes ? (
+          <>
+            <div className="pointer-events-none absolute z-20 -translate-y-1/2 font-mono text-[10px] text-[#c5c8ce]" style={{ left: Math.max(4, extremes.high.x - 72), top: extremes.high.y }} data-testid="chart-high-label">
+              <span className="border-b border-dashed border-white/40 pr-3">{extremes.high.value.toFixed(1)}</span>
+            </div>
+            <div className="pointer-events-none absolute z-20 -translate-y-1/2 font-mono text-[10px] text-[#c5c8ce]" style={{ left: Math.max(4, extremes.low.x - 72), top: extremes.low.y }} data-testid="chart-low-label">
+              <span className="border-b border-dashed border-white/40 pr-3">{extremes.low.value.toFixed(1)}</span>
+            </div>
+          </>
+        ) : null}
+
         <div className="pointer-events-none absolute left-2 right-16 top-2 z-20 sm:left-3 sm:right-24" data-testid="chart-ohlc">
+          {presentation === "classic" ? (
           <div className="font-mono text-[11px] leading-5 text-[#848e9c] sm:text-xs">
             <span className="mr-2 font-sans text-[13px] font-semibold text-white">{tokenName}</span>
             <span className="mr-2 text-[#aeb4bf]">{timeframeButtonLabel(timeframe, language)}</span>
@@ -672,6 +881,7 @@ export default function LifeChart({
               {formatSigned(change.change)} ({formatSigned(change.changePercent)}%)
             </span>
           </div>
+          ) : null}
           {hoveredEvents.length > 0 ? (
             <div className="mt-1 max-w-md rounded border border-white/10 bg-[#12161c]/95 px-2 py-1.5 text-[11px] text-[#eaecef] shadow-lg" data-testid="chart-event-legend">
               <div className="mb-1 text-[#848e9c]">{copy.events}: {hoveredEvents.length}</div>
@@ -687,9 +897,11 @@ export default function LifeChart({
           {built.emptyReason === "no-events" ? <div className="mt-1 text-[11px] text-[#848e9c]">{copy.flat}</div> : null}
         </div>
 
-        {activeCandle && activeCandle.volume > 0 ? (
-          <div className="pointer-events-none absolute bottom-[19%] left-3 z-20 font-mono text-[11px] text-[#848e9c]" data-testid="chart-volume">
-            {copy.events} <span className={candleIsUp(activeCandle) ? "text-[#20b26c]" : "text-[#ef454a]"}>{activeCandle.volume}</span>
+        {bottomStudy === "mavol" && activeCandle && activeCandle.volume > 0 ? (
+          <div className="pointer-events-none absolute bottom-[22%] left-2 z-20 flex gap-2 font-mono text-[10px]" data-testid="chart-volume">
+            <span className="text-[#848e9c]">VOLUME <span className={candleIsUp(activeCandle) ? "text-[#20b26c]" : "text-[#ef454a]"}>{activeCandle.volume}</span></span>
+            {presentation === "bybit" ? <span className="text-[#f0b90b]">MA5: {formatStudy(studyReadout.vol5)}</span> : null}
+            {presentation === "bybit" ? <span className="text-[#b388ff]">MA10: {formatStudy(studyReadout.vol10)}</span> : null}
           </div>
         ) : null}
 
@@ -727,6 +939,35 @@ export default function LifeChart({
           </div>
         ) : null}
       </div>
+
+      {presentation === "bybit" ? (
+        <div className="flex shrink-0 items-center gap-3 overflow-x-auto border-t border-white/10 px-3 py-1.5 text-[11px] font-semibold" data-testid="chart-indicator-tabs">
+          {overlayButtons.map((button) => (
+            <button
+              key={button.id}
+              type="button"
+              className={overlays[button.id] ? "text-[#f0b90b]" : "text-[#848e9c]"}
+              onClick={() => setOverlays((current) => ({ ...current, [button.id]: !current[button.id] }))}
+              data-testid={`button-study-${button.id}`}
+            >
+              {button.label}
+            </button>
+          ))}
+          <span className="h-3 w-px bg-white/15" />
+          {bottomButtons.map((button) => (
+            <button
+              key={button.id}
+              type="button"
+              className={bottomStudy === button.id ? "text-white" : "text-[#848e9c]"}
+              onClick={() => setBottomStudy(button.id)}
+              data-testid={`button-study-${button.id}`}
+            >
+              {button.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {children}
 
       {selectedNews.length > 0 ? (
         <NewsPopup

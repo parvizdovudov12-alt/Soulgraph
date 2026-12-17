@@ -1,7 +1,7 @@
 ﻿import { useState, useMemo, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import LifeChart, { type StateData, type NewsEvent } from "@/components/LifeChart";
+import { type StateData, type NewsEvent } from "@/components/LifeChart";
 import ControlPanel from "@/components/ControlPanel";
 import NewsModal from "@/components/NewsModal";
 import ConnectWallet from "@/components/ConnectWallet";
@@ -16,9 +16,7 @@ import { timeframeToSeconds } from "@/lib/dateUtils";
 import { eventsInRecentWindow, momentumFromAnalysis } from "@shared/goalMomentum";
 import { computeLifePulse } from "@shared/lifePulse";
 import type { QuickEventPreset } from "@shared/quickEvents";
-import { LifePulseBar } from "@/components/LifePulseBar";
-import { QuickLogBar } from "@/components/QuickLogBar";
-import { WelcomeCard } from "@/components/WelcomeCard";
+import { ExchangeScreen } from "@/components/ExchangeScreen";
 import { analyzeGoalProgress } from "@/lib/goalCoach";
 import { useLanguage } from "@/lib/i18n";
 import { calculateLevelProgress } from "@/lib/levelSystem";
@@ -69,8 +67,7 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
   const [visibleStates, setVisibleStates] = useState({ mental: false, physical: false, moral: false, financial: false });
   const [newsModalOpen, setNewsModalOpen] = useState(false);
   const [newsModalType, setNewsModalType] = useState<"positive" | "negative">("positive");
-  const [chartType] = useState<"line" | "candlestick">("candlestick");
-  const [timeframe, setTimeframe] = useState<Timeframe>("ALL");
+  const [timeframe, setTimeframe] = useState<Timeframe>("3M");
   const [aiGoalAnalysis, setAiGoalAnalysis] = useState<AiGoalAnalysisResult | null>(null);
   const [aiGoalAnalysisError, setAiGoalAnalysisError] = useState<string | null>(null);
   const [draftTask, setDraftTask] = useState("");
@@ -82,6 +79,7 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
   });
   const [overdueCheckKey, setOverdueCheckKey] = useState<string | null>(null);
   const [goalEditorToken, setGoalEditorToken] = useState(0);
+  const [chartFocus, setChartFocus] = useState(false);
 
   const t =
     language === "ru"
@@ -881,7 +879,7 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
   return (
     <div className="min-h-screen w-full overflow-x-hidden bg-background text-foreground lg:h-screen lg:overflow-hidden">
       <div className="flex min-h-screen flex-col lg:h-full lg:min-h-0">
-      <header className="shrink-0 border-b border-border px-3 py-3 md:px-6 lg:h-16 lg:py-0">
+      <header className={`${chartFocus ? "hidden" : "hidden lg:flex"} shrink-0 border-b border-border px-3 py-3 md:px-6 lg:h-16 lg:py-0`}>
         <div className="flex flex-wrap items-center justify-between gap-3 lg:h-full">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-xl border border-border bg-white shadow-sm">
@@ -909,37 +907,52 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
         </div>
       </header>
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-0 lg:overflow-hidden lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_23rem]">
-        <div className="flex min-h-0 min-w-0 flex-col gap-2 px-1 pb-2 pt-1 md:px-2 md:pb-3 md:pt-2 lg:pb-2">
-          <LifePulseBar pulse={lifePulse} />
-          {newsEvents.length === 0 ? (
-            <WelcomeCard
-              hasGoal={Boolean(effectiveGoal.trim())}
-              onSetGoal={() => setGoalEditorToken((current) => current + 1)}
-              onCustomEvent={() => {
-                setNewsModalType("positive");
-                setNewsModalOpen(true);
-              }}
-            />
-          ) : null}
-          <QuickLogBar onLog={handleQuickEvent} disabled={createNewsEventMutation.isPending} />
-          <div className="min-h-0 lg:flex-1">
-          <LifeChart
-            data={stateData}
-            visibleStates={visibleStates}
-            weights={weights}
-            news={newsEvents}
-            chartType={chartType}
-            tokenName={tokenName}
-            goalHighlights={goalHighlights}
-            timeframe={timeframe}
-            onTimeframeChange={setTimeframe}
-            onDeleteEvent={(eventId) => deleteNewsEventMutation.mutate(eventId)}
-            onDeleteAllDayEvents={handleDeleteAllDayEvents}
-            isDeletingMultiple={deleteMultipleEventsMutation.isPending}
-          />
-          </div>
-        </div>
+      <div className={`grid min-h-0 flex-1 grid-cols-1 gap-0 lg:overflow-hidden ${chartFocus ? "" : "lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_23rem]"}`}>
+        <ExchangeScreen
+          tokenName={tokenName}
+          data={stateData}
+          news={newsEvents}
+          weights={weights}
+          timeframe={timeframe}
+          onTimeframeChange={setTimeframe}
+          visibleStates={visibleStates}
+          goalHighlights={goalHighlights}
+          onDeleteEvent={(eventId) => deleteNewsEventMutation.mutate(eventId)}
+          onDeleteAllDayEvents={handleDeleteAllDayEvents}
+          isDeletingMultiple={deleteMultipleEventsMutation.isPending}
+          pulse={lifePulse}
+          goal={effectiveGoal}
+          goalMomentum={goalMomentum}
+          notice={lifePulse.streak > 0
+            ? (language === "ru"
+              ? `Серия ${lifePulse.streak}. За неделю +${lifePulse.weekPositive} / −${lifePulse.weekNegative}.`
+              : `Streak ${lifePulse.streak}. Week +${lifePulse.weekPositive} / −${lifePulse.weekNegative}.`)
+            : (language === "ru" ? "Запишите день — серия начнётся с первой отметки." : "Log today and the streak starts.")}
+          onQuickLog={handleQuickEvent}
+          quickDisabled={createNewsEventMutation.isPending}
+          onPositive={() => {
+            setNewsModalType("positive");
+            setNewsModalOpen(true);
+          }}
+          onNegative={() => {
+            setNewsModalType("negative");
+            setNewsModalOpen(true);
+          }}
+          onFullscreen={() => setChartFocus((current) => !current)}
+          onSetGoal={() => setGoalEditorToken((current) => current + 1)}
+          levelLabel={levelProgress ? `${levelProgress.level}` : undefined}
+          tools={(
+            <div className="flex items-center gap-1 lg:hidden">
+              <LanguageSwitcher />
+              {onOpenFriends ? (
+                <Button size="icon" variant="ghost" onClick={onOpenFriends} data-testid="button-open-friends-mobile">
+                  <Users className="h-4 w-4" />
+                </Button>
+              ) : null}
+              <ConnectWallet />
+            </div>
+          )}
+        />
 
         <ControlPanel
           totalAssets={totalAssets}
