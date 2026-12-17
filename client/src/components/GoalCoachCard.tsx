@@ -37,6 +37,8 @@ export default function GoalCoachCard({
 
   const analysisButtonLabel = useMemo(() => {
     switch (analysisPeriodLabel) {
+      case "час":
+        return "Анализ часа";
       case "день":
         return "Анализ дня";
       case "неделю":

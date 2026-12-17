@@ -601,13 +601,26 @@ function AiCoachPanel({
   isLoadingAiGoalAnalysis: boolean;
   aiGoalAnalysisError?: string | null;
 }) {
+  const [open, setOpen] = useState(false);
   const starterSteps = [t.aiStarter1, t.aiStarter2, t.aiStarter3];
   const hasEvents = eventCount > 0;
 
   return (
-    <div className="mt-4 rounded-lg border border-[#36C98B]/25 bg-black/25 p-3" data-testid="ai-analysis-panel">
-      <p className="text-xs font-semibold uppercase tracking-wide text-[#8ef0bb]">{t.aiCoach}</p>
-      <p className="mt-1 text-xs leading-relaxed text-[#d7f7e3]">{t.aiAnalyzeHint}</p>
+    <div className="mt-2" data-testid="ai-analysis-panel">
+      <button
+        type="button"
+        onClick={() => setOpen((current) => !current)}
+        aria-expanded={open}
+        className="flex h-8 w-full items-center justify-between gap-2 rounded-full border border-[#36C98B]/30 bg-black/30 px-3 text-left"
+        data-testid="button-toggle-ai-analysis"
+      >
+        <span className="truncate text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8ef0bb]">{t.aiCoach}</span>
+        <ChevronDown className={`h-3.5 w-3.5 shrink-0 text-[#8ef0bb] transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
+      </button>
+      <div className={`grid transition-[grid-template-rows] duration-200 ease-out ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}>
+        <div className="overflow-hidden">
+          <div className="mt-2 rounded-lg border border-[#36C98B]/25 bg-black/25 p-3">
+            <p className="text-xs leading-relaxed text-[#d7f7e3]">{t.aiAnalyzeHint}</p>
 
       {!hasGoal ? (
         <div className="mt-3 space-y-3" data-testid="ai-no-goal">
@@ -684,6 +697,9 @@ function AiCoachPanel({
           ) : null}
         </div>
       ) : null}
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

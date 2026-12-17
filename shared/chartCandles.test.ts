@@ -112,6 +112,49 @@ test("a quiet day still draws flat candles at the last real value", () => {
   assert.ok(series.candles.every((candle) => candle.open === 4 && candle.high === 4 && candle.low === 4 && candle.close === 4 && candle.volume === 0));
 });
 
+test("one-minute candles keep OHLC, volume, and flat quiet minutes", () => {
+  const now = 1_700_000_000;
+  const first = now - 40 * 60;
+  const second = first + 20;
+  const later = now - 10 * 60;
+  const series = buildLifeCandles({
+    points: [point(first, 0), point(first + 5, 6), point(second, 2), point(later, 9)],
+    events: [
+      event(first + 5, "up", "positive", "Подъём", 6),
+      event(second, "dip", "negative", "Спад", -4),
+      event(later, "next", "positive", "Следующая", 7),
+    ],
+    timeframe: "1m",
+    weights,
+    now,
+  });
+
+  assert.equal(series.emptyReason, "none");
+  assert.ok(series.candles.length >= 60 && series.candles.length <= 62);
+  for (let index = 1; index < series.candles.length; index += 1) {
+    assert.equal(series.candles[index].time - series.candles[index - 1].time, 60);
+  }
+
+  const busy = series.candles.find((candle) => candle.volume === 2);
+  assert.ok(busy);
+  assert.equal(busy.open, 0);
+  assert.equal(busy.high, 6);
+  assert.equal(busy.low, 0);
+  assert.equal(busy.close, 2);
+  assert.deepEqual(busy.events.map((item) => item.id), ["up", "dip"]);
+
+  const next = series.candles.find((candle) => candle.events.some((item) => item.id === "next"));
+  assert.ok(next);
+  assert.equal(next.volume, 1);
+  assert.equal(next.open, 2);
+  assert.equal(next.close, 9);
+  assert.notEqual(next.time, busy.time);
+
+  const quiet = series.candles.filter((candle) => candle.volume === 0);
+  assert.ok(quiet.length > 50);
+  assert.ok(quiet.every((candle) => candle.open === candle.high && candle.high === candle.low && candle.low === candle.close));
+});
+
 test("daily and weekly ranges pick different buckets", () => {
   const start = 1_700_000_000;
   const points = [point(start, 1), point(start + 2 * 24 * 60 * 60, 4), point(start + 10 * 24 * 60 * 60, 6)];

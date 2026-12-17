@@ -8,24 +8,21 @@ import {
   LineSeries,
   LineStyle,
   createChart,
-  createSeriesMarkers,
   createTextWatermark,
   type IChartApi,
   type ISeriesApi,
   type AutoscaleInfo,
-  type ISeriesMarkersPluginApi,
-  type SeriesMarker,
   type SeriesType,
   type Time,
   type UTCTimestamp,
 } from "lightweight-charts";
 import { Expand, Minus, Plus } from "lucide-react";
 import NewsPopup from "./NewsPopup";
-import { formatPeriodLabel, type Timeframe } from "@/lib/dateUtils";
+import { formatMoscowTime, formatPeriodLabel, type Timeframe } from "@/lib/dateUtils";
 import { useLanguage } from "@/lib/i18n";
 import { buildLifeCandles, candleChange, type ChartEvent, type LifeCandle } from "@shared/chartCandles";
 import { bollingerSeries, emaSeries, kdjSeries, lastNumber, macdSeries, parabolicSar, smaSeries } from "@shared/chartIndicators";
-import { timeframeButtonLabel } from "@shared/chartTime";
+import { timeframeButtonLabel, timeframeButtonTitle } from "@shared/chartTime";
 
 export interface StateData {
   time: Time;
@@ -96,7 +93,11 @@ type BottomStudy = "mavol" | "macd" | "kdj";
 
 const MA_COLORS = { ma7: "#f0b90b", ma14: "#b388ff", ma28: "#5b8def" } as const;
 
-const TIMEFRAMES: Timeframe[] = ["1D", "1W", "1M", "3M", "1Y", "ALL"];
+const TIMEFRAMES: Timeframe[] = ["1m", "1D", "1W", "1M", "3M", "1Y", "ALL"];
+
+function timeframeTestId(option: Timeframe) {
+  return option === "1m" ? "1min" : option.toLowerCase();
+}
 const UP = "#20B26C";
 const DOWN = "#EF454A";
 const GOLD = "#f7a600";
@@ -183,7 +184,6 @@ export default function LifeChart({
   const mainSeriesRef = useRef<ISeriesApi<SeriesType> | null>(null);
   const volumeSeriesRef = useRef<ISeriesApi<"Histogram"> | null>(null);
   const studySeriesRef = useRef<Record<string, ISeriesApi<"Line"> | null>>({});
-  const markersRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
   const indicatorSeriesRef = useRef<Record<keyof typeof STATE_COLORS, ISeriesApi<"Line"> | null>>({
     mental: null,
     physical: null,
@@ -376,8 +376,9 @@ export default function LifeChart({
       },
       timeScale: {
         borderColor: "rgba(255,255,255,0.06)",
-        timeVisible: timeframe === "1D" || timeframe === "1W",
+        timeVisible: timeframe === "1m" || timeframe === "1D" || timeframe === "1W",
         secondsVisible: false,
+        tickMarkFormatter: timeframe === "1m" ? (time: Time) => formatMoscowTime(asUnix(time)) : undefined,
         rightOffset: 3,
         barSpacing: 8,
         minBarSpacing: 2,
@@ -496,8 +497,6 @@ export default function LifeChart({
         lines: [{ text: "SOULGRAPH", color: "rgba(255,255,255,0.055)", fontSize: 34, fontStyle: "bold" }],
       });
     }
-    markersRef.current = createSeriesMarkers(mainSeriesRef.current, []);
-
     (Object.keys(STATE_COLORS) as Array<keyof typeof STATE_COLORS>).forEach((key) => {
       indicatorSeriesRef.current[key] = chart.addSeries(LineSeries, {
         color: STATE_COLORS[key],
@@ -537,7 +536,6 @@ export default function LifeChart({
       chartRef.current = null;
       mainSeriesRef.current = null;
       volumeSeriesRef.current = null;
-      markersRef.current = null;
       studySeriesRef.current = {};
     };
   }, [displayView, language, timeframe]);
@@ -647,25 +645,9 @@ export default function LifeChart({
       });
     }
 
-    const markers: SeriesMarker<Time>[] = candles
-      .filter((candle) => candle.events.length > 0)
-      .map((candle) => {
-        const direction = goalDirection(candle.events, towardIds, awayIds);
-        const up = candleIsUp(candle);
-        const color = direction === "mixed" ? GOLD : direction === "away" ? DOWN : up ? UP : DOWN;
-        return {
-          time: candle.time as UTCTimestamp,
-          position: up ? "aboveBar" : "belowBar",
-          color,
-          shape: up ? "arrowUp" : "arrowDown",
-          text: direction === "toward" ? "к цели" : direction === "away" ? "от цели" : direction === "mixed" ? "±" : "",
-        };
-      });
-    markersRef.current?.setMarkers(markers);
-
     const chartWidth = chartContainerRef.current?.clientWidth ?? 360;
-    const spacingCap = 14;
-    const fittedSpacing = Math.min(spacingCap, Math.max(3, (chartWidth - 72) / Math.max(candles.length, 1)));
+    const spacingCap = timeframe === "1m" ? 7 : 14;
+    const fittedSpacing = Math.min(spacingCap, Math.max(timeframe === "1m" ? 2 : 3, (chartWidth - 72) / Math.max(candles.length, 1)));
     chart.timeScale().applyOptions({ barSpacing: fittedSpacing, rightOffset: 2 });
     if (built.emptyReason === "no-events") {
       mainSeries.priceScale().applyOptions({ autoScale: false });
@@ -777,7 +759,8 @@ export default function LifeChart({
                   type="button"
                   className={`shrink-0 ${timeframe === option ? "font-semibold text-white" : ""}`}
                   onClick={() => onTimeframeChange?.(option)}
-                  data-testid={`button-chart-timeframe-${option.toLowerCase()}`}
+                  data-testid={`button-chart-timeframe-${timeframeTestId(option)}`}
+                  title={timeframeButtonTitle(option, language)}
                 >
                   {timeframeButtonLabel(option, language)}
                 </button>
@@ -808,7 +791,8 @@ export default function LifeChart({
                   type="button"
                   className={`h-7 shrink-0 rounded px-2 transition hover:text-white ${active ? "bg-white/[0.08] text-white shadow-[inset_0_-2px_0_#f7a600]" : ""}`}
                   onClick={() => onTimeframeChange?.(option)}
-                  data-testid={`button-chart-timeframe-${option.toLowerCase()}`}
+                  data-testid={`button-chart-timeframe-${timeframeTestId(option)}`}
+                  title={timeframeButtonTitle(option, language)}
                 >
                   {timeframeButtonLabel(option, language)}
                 </button>

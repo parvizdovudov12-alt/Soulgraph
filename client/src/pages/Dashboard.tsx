@@ -328,6 +328,8 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
 
   const analysisPeriodLabel = useMemo(() => {
     switch (timeframe) {
+      case "1m":
+        return language === "ru" ? "час" : "hour";
       case "1D":
         return t.day;
       case "1W":
@@ -916,6 +918,8 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
           timeframe={timeframe}
           onTimeframeChange={setTimeframe}
           visibleStates={visibleStates}
+          currentValues={currentValues}
+          onToggleState={(state) => setVisibleStates((current) => ({ ...current, [state]: !current[state] }))}
           goalHighlights={goalHighlights}
           onDeleteEvent={(eventId) => deleteNewsEventMutation.mutate(eventId)}
           onDeleteAllDayEvents={handleDeleteAllDayEvents}
