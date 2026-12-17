@@ -16,7 +16,7 @@ import { timeframeToSeconds } from "@/lib/dateUtils";
 import { eventsInRecentWindow, momentumFromAnalysis } from "@shared/goalMomentum";
 import { computeLifePulse } from "@shared/lifePulse";
 import type { QuickEventPreset } from "@shared/quickEvents";
-import { ExchangeScreen } from "@/components/ExchangeScreen";
+import { ExchangeActionDock, ExchangeScreen } from "@/components/ExchangeScreen";
 import HumanStateModel from "@/components/HumanStateModel";
 import { PortfolioSection } from "@/components/control-panel/PortfolioSection";
 import { analyzeGoalProgress } from "@/lib/goalCoach";
@@ -911,7 +911,7 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
         </div>
       </header>
 
-      <div className={`grid min-h-0 flex-1 grid-cols-1 gap-0 lg:overflow-hidden ${chartFocus ? "" : "lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_23rem]"}`}>
+      <div className={`grid min-h-0 flex-1 grid-cols-1 gap-0 lg:overflow-hidden ${chartFocus ? "" : "lg:grid-cols-[minmax(0,1fr)_24rem] xl:grid-cols-[minmax(0,1fr)_26rem]"}`}>
         <ExchangeScreen
           tokenName={tokenName}
           data={stateData}
@@ -976,7 +976,36 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
           )}
         />
 
+        <div className={chartFocus ? "hidden" : "contents"}>
         <ControlPanel
+          leading={(
+            <>
+              <section className="min-w-0" data-testid="human-state-balance-desktop">
+                <HumanStateModel
+                  figureClassName="h-[280px] w-full"
+                  mental={currentValues.mental > 0 ? "good" : "bad"}
+                  spiritual={currentValues.moral > 0 ? "good" : "bad"}
+                  financial={currentValues.financial > 0 ? "good" : "bad"}
+                  physical={currentValues.physical > 0 ? "good" : "bad"}
+                />
+              </section>
+              <PortfolioSection isAuthenticated={isAuthenticated} />
+              <ExchangeActionDock
+                className="overflow-hidden rounded-lg border border-white/10 bg-black"
+                testIdSuffix="-desktop"
+                onQuickLog={handleQuickEvent}
+                quickDisabled={createNewsEventMutation.isPending}
+                onPositive={() => {
+                  setNewsModalType("positive");
+                  setNewsModalOpen(true);
+                }}
+                onNegative={() => {
+                  setNewsModalType("negative");
+                  setNewsModalOpen(true);
+                }}
+              />
+            </>
+          )}
           totalAssets={totalAssets}
           visibleStates={visibleStates}
           currentValues={currentValues}
@@ -1031,6 +1060,7 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
           onToggleDailyTaskPin={handleToggleDailyTaskPin}
           onReorderDailyTasks={handleReorderDailyTasks}
         />
+        </div>
       </div>
 
       <NewsModal open={newsModalOpen} onClose={() => setNewsModalOpen(false)} type={newsModalType} onSubmit={handleAddNews} />

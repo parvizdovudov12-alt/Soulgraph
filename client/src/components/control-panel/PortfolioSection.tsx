@@ -589,7 +589,7 @@ export function PortfolioSection({ isAuthenticated }: { isAuthenticated: boolean
             ))}
           </SelectContent>
         </Select>
-        <Input value={name} onChange={(event) => setName(event.target.value)} placeholder={type === "children" ? t.name : t.description} className="h-8 border-white/10 bg-black/40 text-xs text-white" />
+        <Input value={name} onChange={(event) => setName(event.target.value)} placeholder={type === "children" ? t.name : t.description} className="col-span-2 h-8 border-white/10 bg-black/40 text-xs text-white" />
         <Input value={quantity} onChange={(event) => setQuantity(event.target.value)} inputMode="decimal" placeholder={t.quantity} className="h-8 border-white/10 bg-black/40 text-xs text-white" />
         <Input value={price} onChange={(event) => setPrice(event.target.value)} inputMode="decimal" placeholder={`${t.price} ${currency}`} className="h-8 border-white/10 bg-black/40 text-xs text-white" />
       </div>

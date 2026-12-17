@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useLanguage } from "@/lib/i18n";
 import { AiSubscriptionSection } from "./control-panel/AiSubscriptionSection";
 import { GoalSection } from "./control-panel/GoalSection";
@@ -45,7 +45,8 @@ export default function ControlPanel({
   onDeleteDailyTask,
   onToggleDailyTaskPin,
   onReorderDailyTasks,
-}: ControlPanelProps) {
+  leading,
+}: ControlPanelProps & { leading?: ReactNode }) {
   const { language } = useLanguage();
   const [draftGoal, setDraftGoal] = useState(goal);
   const [draftDisplayName, setDraftDisplayName] = useState(profileDisplayName ?? "");
@@ -92,8 +93,10 @@ export default function ControlPanel({
 
   return (
     <aside className="w-full border-t border-border bg-card p-3 md:p-4 lg:h-full lg:min-h-0 lg:border-l lg:border-t-0 lg:overflow-y-auto">
-      <div className="space-y-4">
+      <div className="flex flex-col gap-4">
+        {leading ? <div className="order-1 hidden flex-col gap-4 lg:flex">{leading}</div> : null}
         {isAuthenticated ? (
+          <div className="order-2 lg:order-3">
           <ProfileSection
             t={t}
             avatarUrl={avatarUrl}
@@ -113,8 +116,10 @@ export default function ControlPanel({
             isSavingProfile={isSavingProfile}
             twoFactor={twoFactor}
           />
+          </div>
         ) : null}
 
+        <div className="order-3 lg:order-4">
         <GoalSection
           t={t}
           goal={goal}
@@ -145,7 +150,9 @@ export default function ControlPanel({
           onToggleDailyTaskPin={onToggleDailyTaskPin}
           onReorderDailyTasks={onReorderDailyTasks}
         />
+        </div>
 
+        <div className="order-4 lg:order-2">
         <AiSubscriptionSection
           t={t}
           isAuthenticated={isAuthenticated}
@@ -161,8 +168,11 @@ export default function ControlPanel({
           isLoadingAiGoalAnalysis={isLoadingAiGoalAnalysis}
           aiGoalAnalysisError={aiGoalAnalysisError}
         />
+        </div>
 
+        <div className="order-5">
         <LevelSection t={t} levelProgress={levelProgress} />
+        </div>
       </div>
     </aside>
   );

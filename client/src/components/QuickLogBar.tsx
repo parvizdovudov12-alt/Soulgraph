@@ -5,9 +5,10 @@ interface QuickLogBarProps {
   onLog: (preset: QuickEventPreset) => void;
   disabled?: boolean;
   compact?: boolean;
+  wrap?: boolean;
 }
 
-export function QuickLogBar({ onLog, disabled = false, compact = false }: QuickLogBarProps) {
+export function QuickLogBar({ onLog, disabled = false, compact = false, wrap = false }: QuickLogBarProps) {
   const { language } = useLanguage();
   const copy =
     language === "ru"
@@ -24,7 +25,7 @@ export function QuickLogBar({ onLog, disabled = false, compact = false }: QuickL
           <p className="mt-1 text-[11px] leading-snug text-[#b8c0cc]">{copy.hint}</p>
         </>
       )}
-      <div className={compact ? "flex min-w-0 gap-1.5 overflow-x-auto pb-0.5" : "mt-2 flex min-w-0 flex-wrap gap-1.5"}>
+      <div className={compact ? `flex min-w-0 gap-1.5 pb-0.5 ${wrap ? "flex-wrap" : "overflow-x-auto"}` : "mt-2 flex min-w-0 flex-wrap gap-1.5"}>
         {QUICK_EVENT_PRESETS.map((preset) => {
           const positive = preset.type === "positive";
           return (

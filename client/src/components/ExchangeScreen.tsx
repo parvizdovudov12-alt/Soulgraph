@@ -15,6 +15,46 @@ import { useLanguage } from "@/lib/i18n";
 
 type DeskTab = "chart" | "overview" | "data" | "feed";
 
+export function ExchangeActionDock({
+  onQuickLog,
+  quickDisabled,
+  onPositive,
+  onNegative,
+  className = "",
+  testIdSuffix = "",
+}: {
+  onQuickLog: (preset: QuickEventPreset) => void;
+  quickDisabled?: boolean;
+  onPositive: () => void;
+  onNegative: () => void;
+  className?: string;
+  testIdSuffix?: string;
+}) {
+  const { language } = useLanguage();
+  const [impact, setImpact] = useState(1);
+  const good = language === "ru" ? "+ Хорошее" : "+ Good";
+  const bad = language === "ru" ? "− Плохое" : "− Bad";
+
+  return (
+    <div className={className} data-testid={`exchange-action-dock${testIdSuffix}`}>
+      <QuickLogBar compact wrap={testIdSuffix === "-desktop"} onLog={onQuickLog} disabled={quickDisabled} />
+      <div className="flex shrink-0 items-center gap-2 px-3 pb-[max(0.6rem,env(safe-area-inset-bottom))] pt-1">
+        <button type="button" className="h-11 min-w-0 flex-1 whitespace-nowrap rounded-full bg-[#20b26c] px-3 text-[14px] font-semibold text-black" onClick={onPositive} data-testid={`button-exchange-positive${testIdSuffix}`}>
+          {good}
+        </button>
+        <div className="flex h-11 w-[4.5rem] shrink-0 items-center justify-center gap-1 rounded-full bg-[#1e2329] font-mono text-[13px]" data-testid={`exchange-impact${testIdSuffix}`}>
+          <button type="button" className="px-1 text-[#848e9c]" onClick={() => setImpact((value) => Math.max(1, value - 1))} aria-label="-">−</button>
+          <span>{impact}</span>
+          <button type="button" className="px-1 text-[#848e9c]" onClick={() => setImpact((value) => Math.min(10, value + 1))} aria-label="+">+</button>
+        </div>
+        <button type="button" className="h-11 min-w-0 flex-1 whitespace-nowrap rounded-full bg-[#f6465d] px-3 text-[14px] font-semibold text-white" onClick={onNegative} data-testid={`button-exchange-negative${testIdSuffix}`}>
+          {bad}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 interface ExchangeScreenProps {
   tokenName: string;
   data: StateData[];
@@ -80,7 +120,6 @@ export function ExchangeScreen({
   const [tab, setTab] = useState<DeskTab>("chart");
   const [listMode, setListMode] = useState(false);
   const [noticeVisible, setNoticeVisible] = useState(true);
-  const [impact, setImpact] = useState(1);
 
   const quote = useMemo(() => {
     const series = buildLifeCandles({
@@ -232,7 +271,7 @@ export function ExchangeScreen({
         ))}
       </div>
 
-      <div className={`min-h-0 flex-1 overflow-y-auto ${chartFocused ? "flex flex-col" : ""}`}>
+      <div className={`min-h-0 flex-1 overflow-y-auto lg:flex lg:flex-col ${chartFocused ? "flex flex-col lg:overflow-hidden" : "lg:overflow-y-auto"}`}>
       {tab === "chart" && !listMode ? (
         <>
           <div className="flex items-start justify-between gap-3 px-3 py-2">
@@ -268,7 +307,7 @@ export function ExchangeScreen({
             visibleStates={visibleStates}
             onToggleState={onToggleState}
           />
-          <div className={chartFocused ? "flex min-h-[320px] flex-1 flex-col" : "flex h-[min(44dvh,440px)] min-h-[360px] shrink-0 flex-col"}>
+          <div className={chartFocused ? "flex min-h-[320px] flex-1 flex-col" : "flex h-[min(44dvh,440px)] min-h-[360px] shrink-0 flex-col lg:h-auto lg:min-h-[420px] lg:flex-1"}>
             <LifeChart
               presentation="bybit"
               data={data}
@@ -284,7 +323,7 @@ export function ExchangeScreen({
               isDeletingMultiple={isDeletingMultiple}
             />
           </div>
-          {afterChart}
+          <div className="lg:hidden">{afterChart}</div>
         </>
       ) : null}
 
@@ -332,21 +371,13 @@ export function ExchangeScreen({
       ) : null}
       </div>
 
-      <QuickLogBar compact onLog={onQuickLog} disabled={quickDisabled} />
-
-      <div className="flex shrink-0 items-center gap-2 px-3 pb-[max(0.6rem,env(safe-area-inset-bottom))] pt-1">
-        <button type="button" className="h-11 flex-1 rounded-full bg-[#20b26c] text-[14px] font-semibold text-black" onClick={onPositive} data-testid="button-exchange-positive">
-          {copy.good}
-        </button>
-        <div className="flex h-11 w-[4.5rem] items-center justify-center gap-1 rounded-full bg-[#1e2329] font-mono text-[13px]" data-testid="exchange-impact">
-          <button type="button" className="px-1 text-[#848e9c]" onClick={() => setImpact((value) => Math.max(1, value - 1))} aria-label="-">−</button>
-          <span>{impact}</span>
-          <button type="button" className="px-1 text-[#848e9c]" onClick={() => setImpact((value) => Math.min(10, value + 1))} aria-label="+">+</button>
-        </div>
-        <button type="button" className="h-11 flex-1 rounded-full bg-[#f6465d] text-[14px] font-semibold text-white" onClick={onNegative} data-testid="button-exchange-negative">
-          {copy.bad}
-        </button>
-      </div>
+      <ExchangeActionDock
+        className={chartFocused ? "shrink-0" : "shrink-0 lg:hidden"}
+        onQuickLog={onQuickLog}
+        quickDisabled={quickDisabled}
+        onPositive={onPositive}
+        onNegative={onNegative}
+      />
       <p className="sr-only">{copy.impact}</p>
     </section>
   );
