@@ -97,8 +97,8 @@ type BottomStudy = "mavol" | "macd" | "kdj";
 const MA_COLORS = { ma7: "#f0b90b", ma14: "#b388ff", ma28: "#5b8def" } as const;
 
 const TIMEFRAMES: Timeframe[] = ["1D", "1W", "1M", "3M", "1Y", "ALL"];
-const UP = "#20b26c";
-const DOWN = "#ef454a";
+const UP = "#20B26C";
+const DOWN = "#EF454A";
 const GOLD = "#f7a600";
 const GRID = "rgba(255,255,255,0.045)";
 const MUTED = "#848e9c";
@@ -349,39 +349,39 @@ export default function LifeChart({
       height: container.clientHeight,
       autoSize: true,
       layout: {
-        background: { type: ColorType.Solid, color: "#0b0e11" },
+        background: { type: ColorType.Solid, color: "#000000" },
         textColor: MUTED,
         fontSize: 11,
         fontFamily: "'Inter', system-ui, sans-serif",
         attributionLogo: false,
       },
       grid: {
-        vertLines: { color: GRID },
-        horzLines: { color: GRID },
+        vertLines: { color: "rgba(255,255,255,0.04)" },
+        horzLines: { color: "rgba(255,255,255,0.04)" },
       },
       crosshair: {
         mode: CrosshairMode.Magnet,
         vertLine: {
-          color: "rgba(255,255,255,0.22)",
+          color: "rgba(132,142,156,0.65)",
           width: 1,
-          style: 3,
+          style: LineStyle.Dashed,
           labelBackgroundColor: "#1e2329",
         },
         horzLine: {
-          color: "rgba(255,255,255,0.16)",
+          color: "rgba(132,142,156,0.65)",
           width: 1,
-          style: 3,
+          style: LineStyle.Dashed,
           labelBackgroundColor: "#1e2329",
         },
       },
       timeScale: {
-        borderColor: "rgba(255,255,255,0.08)",
+        borderColor: "rgba(255,255,255,0.06)",
         timeVisible: timeframe === "1D" || timeframe === "1W",
         secondsVisible: false,
-        rightOffset: 4,
-        barSpacing: 12,
-        minBarSpacing: 4,
-        maxBarSpacing: 22,
+        rightOffset: 3,
+        barSpacing: 8,
+        minBarSpacing: 2,
+        maxBarSpacing: 14,
         shiftVisibleRangeOnNewBar: true,
       },
       rightPriceScale: {
@@ -411,12 +411,13 @@ export default function LifeChart({
       mainSeriesRef.current = chart.addSeries(CandlestickSeries, {
         upColor: UP,
         downColor: DOWN,
-        borderUpColor: UP,
-        borderDownColor: DOWN,
+        borderVisible: false,
+        wickVisible: true,
         wickUpColor: UP,
         wickDownColor: DOWN,
         priceLineVisible: true,
         lastValueVisible: true,
+        priceLineWidth: 1,
         priceLineColor: UP,
         priceLineStyle: LineStyle.Dashed,
         priceFormat,
@@ -619,7 +620,7 @@ export default function LifeChart({
       volumeSeries.setData(candles.filter((candle) => candle.volume > 0).map((candle) => ({
         time: candle.time as UTCTimestamp,
         value: candle.volume,
-        color: candleIsUp(candle) ? "rgba(32,178,108,0.55)" : "rgba(239,69,74,0.55)",
+        color: candleIsUp(candle) ? UP : DOWN,
       })));
     }
 
@@ -662,21 +663,17 @@ export default function LifeChart({
       });
     markersRef.current?.setMarkers(markers);
 
-    const sparseBars = timeframe === "1D" ? 16 : timeframe === "1W" ? 18 : 0;
+    const chartWidth = chartContainerRef.current?.clientWidth ?? 360;
+    const spacingCap = 14;
+    const fittedSpacing = Math.min(spacingCap, Math.max(3, (chartWidth - 72) / Math.max(candles.length, 1)));
+    chart.timeScale().applyOptions({ barSpacing: fittedSpacing, rightOffset: 2 });
     if (built.emptyReason === "no-events") {
       mainSeries.priceScale().applyOptions({ autoScale: false });
       mainSeries.priceScale().setVisibleRange({ from: -20, to: 20 });
       chart.timeScale().fitContent();
     } else if (!preserveRangeRef.current || !logicalRange) {
       mainSeries.priceScale().applyOptions({ autoScale: true });
-      if (sparseBars > 0 && candles.length < sparseBars) {
-        chart.timeScale().setVisibleLogicalRange({
-          from: candles.length - sparseBars,
-          to: candles.length + 3,
-        });
-      } else {
-        chart.timeScale().fitContent();
-      }
+      chart.timeScale().fitContent();
     } else if (atEnd) {
       chart.timeScale().scrollToRealTime();
     } else {

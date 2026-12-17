@@ -46,14 +46,17 @@ test("candles use the real open high low close and do not invent wicks", () => {
   });
 
   assert.equal(series.emptyReason, "none");
-  assert.equal(series.candles.length, 1);
-  const candle = series.candles[0];
+  assert.ok(series.candles.length >= 20);
+  const candle = series.candles.find((item) => item.volume === 2);
+  assert.ok(candle);
   assert.equal(candle.open, 0);
   assert.equal(candle.high, 10);
   assert.equal(candle.low, 0);
   assert.equal(candle.close, 4);
-  assert.equal(candle.volume, 2);
   assert.deepEqual(candle.events.map((item) => item.id), ["run", "sleep"]);
+  const quiet = series.candles.filter((item) => item.volume === 0);
+  assert.ok(quiet.length > 0);
+  assert.ok(quiet.every((item) => item.high === item.low));
 });
 
 test("hour buckets split a day and four-hour buckets merge them", () => {
@@ -66,9 +69,11 @@ test("hour buckets split a day and four-hour buckets merge them", () => {
   const day = buildLifeCandles({ points, events: [], timeframe: "1D", weights, now: start + 8 * 60 * 60 });
   const week = buildLifeCandles({ points, events: [], timeframe: "1W", weights, now: start + 8 * 60 * 60 });
 
-  assert.ok(day.candles.length > week.candles.length);
+  const moves = (candles: typeof day.candles) => candles.filter((candle, index) => index > 0 && candle.close !== candles[index - 1].close).length;
+  assert.ok(moves(day.candles) > moves(week.candles));
+  assert.ok(day.candles.length >= 20);
+  assert.ok(week.candles.length >= 40);
   assert.ok(day.candles.every((candle) => candle.volume === 0));
-  assert.equal(day.candles[0].close <= day.candles[day.candles.length - 1].close, true);
   const last = day.candles[day.candles.length - 1];
   assert.equal(last.close, 8);
   assert.equal(last.high, 8);
@@ -84,13 +89,15 @@ test("a one-day range keeps the carried value but does not draw older candles", 
     now,
   });
 
-  assert.equal(series.candles.length, 1);
-  assert.equal(series.candles[0].open, 9);
-  assert.equal(series.candles[0].close, 3);
-  assert.equal(series.candles[0].volume, 1);
+  assert.ok(series.candles.length >= 20);
+  const candle = series.candles.find((item) => item.volume === 1);
+  assert.ok(candle);
+  assert.equal(candle.open, 9);
+  assert.equal(candle.close, 3);
+  assert.ok(series.candles.every((item) => item.time >= now - 26 * 60 * 60));
 });
 
-test("an empty selected range stays empty instead of inventing prices", () => {
+test("a quiet day still draws flat candles at the last real value", () => {
   const now = 1_700_000_000;
   const series = buildLifeCandles({
     points: [point(now - 10 * 24 * 60 * 60, 4)],
@@ -100,8 +107,9 @@ test("an empty selected range stays empty instead of inventing prices", () => {
     now,
   });
 
-  assert.equal(series.emptyReason, "outside-range");
-  assert.equal(series.candles.length, 0);
+  assert.equal(series.emptyReason, "none");
+  assert.ok(series.candles.length >= 20);
+  assert.ok(series.candles.every((candle) => candle.open === 4 && candle.high === 4 && candle.low === 4 && candle.close === 4 && candle.volume === 0));
 });
 
 test("daily and weekly ranges pick different buckets", () => {
@@ -110,8 +118,8 @@ test("daily and weekly ranges pick different buckets", () => {
   const month = buildLifeCandles({ points, events: [], timeframe: "3M", weights, now: start + 10 * 24 * 60 * 60 });
   const year = buildLifeCandles({ points, events: [], timeframe: "1Y", weights, now: start + 10 * 24 * 60 * 60 });
 
-  assert.equal(month.candles.length, 3);
+  assert.ok(month.candles.length >= 10);
   assert.ok(year.candles.length < month.candles.length);
-  assert.equal(month.candles[1].open, 1);
-  assert.equal(month.candles[1].close, 4);
+  const stepped = month.candles.find((candle) => candle.close === 4);
+  assert.equal(stepped?.open, 1);
 });

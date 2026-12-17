@@ -1,4 +1,12 @@
-import { bucketStart, timeframeWindowSeconds, type Timeframe } from "./chartTime.ts";
+import {
+  bucketStart,
+  candleBucketSeconds,
+  getStartOfDay,
+  getStartOfMonth,
+  getStartOfWeek,
+  timeframeWindowSeconds,
+  type Timeframe,
+} from "./chartTime.ts";
 
 export interface ChartWeights {
   mental: number;
@@ -98,6 +106,50 @@ function blankCandle(time: number, price: number, components?: ChartPoint): Life
   };
 }
 
+const DAY_SECONDS = 24 * 60 * 60;
+
+function nextBucketStart(time: number, timeframe: Timeframe, spanSeconds: number): number {
+  const size = candleBucketSeconds(timeframe, spanSeconds);
+  if (size >= 28 * DAY_SECONDS) return getStartOfMonth(time + 32 * DAY_SECONDS);
+  if (size === 7 * DAY_SECONDS) return getStartOfWeek(time + 8 * DAY_SECONDS);
+  if (size === DAY_SECONDS) return getStartOfDay(time + 26 * 60 * 60);
+  return time + size;
+}
+
+function fillCandleWindow(
+  candles: LifeCandle[],
+  timeframe: Timeframe,
+  spanSeconds: number,
+  rangeStart: number,
+  rangeEnd: number,
+  carry: LifeCandle | null,
+): LifeCandle[] {
+  const byTime = new Map(candles.map((candle) => [candle.time, candle]));
+  const filled: LifeCandle[] = [];
+  let cursor = rangeStart;
+  let previous = carry;
+  let guard = 0;
+
+  while (cursor <= rangeEnd && guard < 420) {
+    const existing = byTime.get(cursor);
+    if (existing) {
+      filled.push(existing);
+      previous = existing;
+    } else {
+      const price = previous?.close ?? 0;
+      const blank = blankCandle(cursor, price, previous ?? undefined);
+      filled.push(blank);
+      previous = blank;
+    }
+    const next = nextBucketStart(cursor, timeframe, spanSeconds);
+    if (next <= cursor) break;
+    cursor = next;
+    guard += 1;
+  }
+
+  return filled.length > 0 ? filled : candles;
+}
+
 export function candleChange(candle: LifeCandle, previous: LifeCandle | undefined) {
   const base = previous ? previous.close : candle.open;
   const change = candle.close - base;
@@ -135,23 +187,24 @@ export function buildLifeCandles(input: {
   const visibleEvents = events.filter((event) => event.time >= windowStart && event.time <= anchor);
   const carry = [...points].reverse().find((point) => point.time < windowStart) ?? null;
 
-  if (visiblePoints.length === 0 && visibleEvents.length === 0) {
+  if (visiblePoints.length === 0 && visibleEvents.length === 0 && (windowSeconds === null || !carry)) {
     return { emptyReason: "outside-range", candles: [] };
   }
 
   const spanSource = visiblePoints.length > 0 ? visiblePoints : points;
-  const span = spanSource.length >= 2 ? spanSource[spanSource.length - 1].time - spanSource[0].time : 0;
+  const dataSpan = spanSource.length >= 2 ? spanSource[spanSource.length - 1].time - spanSource[0].time : 0;
+  const spanForBuckets = windowSeconds ?? dataSpan;
   const groups = new Map<number, ChartPoint[]>();
 
   for (const point of visiblePoints) {
-    const key = bucketStart(point.time, input.timeframe, span);
+    const key = bucketStart(point.time, input.timeframe, spanForBuckets);
     const group = groups.get(key);
     if (group) group.push(point);
     else groups.set(key, [point]);
   }
 
   for (const event of visibleEvents) {
-    const key = bucketStart(event.time, input.timeframe, span);
+    const key = bucketStart(event.time, input.timeframe, spanForBuckets);
     if (!groups.has(key)) groups.set(key, []);
   }
 
@@ -191,16 +244,29 @@ export function buildLifeCandles(input: {
     previousPoint = last;
   }
 
+  const rangeEnd = bucketStart(anchor, input.timeframe, spanForBuckets);
+  const firstReal = candles[0]?.time ?? rangeEnd;
+  const windowBucket = windowSeconds === null
+    ? firstReal
+    : bucketStart(anchor - windowSeconds, input.timeframe, spanForBuckets);
+  const fillWholeWindow = input.timeframe === "1D" || input.timeframe === "1W";
+  const rangeStart = carry || fillWholeWindow ? windowBucket : firstReal;
+  const seedPrice = carry
+    ? weightedValue(carry, input.weights)
+    : candles[0]?.open ?? 0;
+  const carryCandle = blankCandle(rangeStart - 1, seedPrice, carry ?? candles[0] ?? undefined);
+  const filled = fillCandleWindow(candles, input.timeframe, spanForBuckets, rangeStart, rangeEnd, carryCandle);
+
   for (const event of visibleEvents) {
-    const key = bucketStart(event.time, input.timeframe, span);
-    const candle = candles.find((item) => item.time === key)
-      ?? [...candles].reverse().find((item) => item.time <= key)
-      ?? candles[0];
+    const key = bucketStart(event.time, input.timeframe, spanForBuckets);
+    const candle = filled.find((item) => item.time === key)
+      ?? [...filled].reverse().find((item) => item.time <= key)
+      ?? filled[0];
     if (!candle) continue;
     candle.events.push(event);
     candle.volume += 1;
     candle.impactTotal += impactSum(event.impact);
   }
 
-  return { emptyReason: "none", candles };
+  return { emptyReason: "none", candles: filled };
 }
