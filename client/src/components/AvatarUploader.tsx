@@ -12,6 +12,7 @@ interface AvatarUploaderProps {
   currentAvatarUrl?: string | null;
   tokenName: string;
   compact?: boolean;
+  iconOnly?: boolean;
   title?: string;
   subtitle?: string;
 }
@@ -62,6 +63,7 @@ export default function AvatarUploader({
   currentAvatarUrl,
   tokenName,
   compact = false,
+  iconOnly = false,
   title,
   subtitle,
 }: AvatarUploaderProps) {
@@ -164,9 +166,29 @@ export default function AvatarUploader({
 
   const getInitials = () => (tokenName || "SG").substring(0, 2).toUpperCase();
 
+  const photoLabel = isUploading || updateAvatarMutation.isPending ? t.uploading : t.updatePhoto;
+
   return (
     <>
-      {compact ? (
+      {iconOnly ? (
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          disabled={isUploading || updateAvatarMutation.isPending}
+          className="relative h-9 w-9 shrink-0 rounded-full border-0 bg-transparent p-0"
+          data-testid="button-upload-avatar"
+          aria-label={photoLabel}
+          title={photoLabel}
+        >
+          <Avatar className="h-9 w-9 border border-white/10" data-testid="avatar-display">
+            <AvatarImage src={currentAvatarUrl || undefined} alt={tokenName} className="object-cover" />
+            <AvatarFallback className="bg-[#1e2329] text-[11px] font-semibold text-[#eaecef]">{getInitials()}</AvatarFallback>
+          </Avatar>
+          <span className="pointer-events-none absolute bottom-0 right-0 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-[#f0b90b] text-black">
+            <Camera className="h-2 w-2" />
+          </span>
+        </button>
+      ) : compact ? (
         <div className="flex items-center gap-3">
           <div className="relative">
             <Avatar className="h-14 w-14 border border-border shadow-lg" data-testid="avatar-display">

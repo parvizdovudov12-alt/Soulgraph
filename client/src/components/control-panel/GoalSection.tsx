@@ -1,8 +1,6 @@
 import { useEffect, useState } from "react";
 import { Reorder } from "framer-motion";
-import { Check, ChevronDown, ChevronUp, Eye, Pin, PinOff, Plus, Target, Trash2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Progress } from "@/components/ui/progress";
+import { Check, ChevronDown, Pin, PinOff, Plus, Trash2 } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { momentumFromAnalysis, type GoalMomentum } from "@shared/goalMomentum";
 import type { GoalAnalysisResult } from "@/lib/goalCoach";
@@ -26,8 +24,7 @@ interface GoalSectionProps {
   showAnalysis: boolean;
   setShowAnalysis: (value: (current: boolean) => boolean) => void;
   periodActionLabel: string;
-  isExpanded: boolean;
-  setIsExpanded: (value: (current: boolean) => boolean) => void;
+  periodShortLabel: string;
   dailyTasks: DailyTask[];
   todayKey: string;
   draftTask: string;
@@ -40,6 +37,8 @@ interface GoalSectionProps {
   onToggleDailyTaskPin: (taskId: string) => void;
   onReorderDailyTasks: (taskIds: string[]) => void;
 }
+
+const actionButtonClass = "h-7 min-w-0 flex-1 truncate rounded-md border border-white/10 bg-[#1e2329] px-1.5 text-[11px] font-medium text-[#eaecef] transition hover:bg-[#2b3139] disabled:opacity-40";
 
 export function GoalSection({
   t,
@@ -57,7 +56,7 @@ export function GoalSection({
   showAnalysis,
   setShowAnalysis,
   periodActionLabel,
-  isExpanded,
+  periodShortLabel,
   dailyTasks,
   todayKey,
   draftTask,
@@ -76,195 +75,200 @@ export function GoalSection({
   const towardEntries = goalAnalysis?.towardEntries.slice(0, 3) ?? [];
   const awayEntries = goalAnalysis?.awayEntries.slice(0, 3) ?? [];
   const periodMomentum = momentumFromAnalysis(goalAnalysis);
+  const editLabel = languageSafeSetGoal(t.setGoal, hasGoal);
+  const shortEdit = !hasGoal ? (language === "ru" ? "Поставить" : "Set") : (language === "ru" ? "Изменить" : "Edit");
+  const shortDone = language === "ru" ? "Выполнена" : "Done";
+  const percentLabel = !hasGoal || goalMomentum.tone === "empty" ? "—" : `${goalMomentum.percent}%`;
 
   return (
-    <section
-      id="goal-section"
-      data-testid="goal-section"
-      className="rounded-[18px] border border-[#36C98B]/28 bg-[radial-gradient(circle_at_18%_18%,rgba(54,201,139,0.22),transparent_30%),radial-gradient(circle_at_82%_22%,rgba(79,195,247,0.12),transparent_34%),linear-gradient(180deg,rgba(10,33,24,0.98),rgba(8,13,12,0.96))] p-3 shadow-[0_0_0_1px_rgba(54,201,139,0.1),0_18px_34px_rgba(0,0,0,0.34)]"
-    >
-      <div className="grid grid-cols-2 gap-2">
-        <button
-          type="button"
-          onClick={() => hasGoal && setShowFullGoal((current) => !current)}
-          disabled={!hasGoal}
-          className="col-span-2 flex min-w-0 items-center gap-2 rounded-md border border-[#36C98B]/25 bg-[#36C98B]/12 px-2.5 py-2 text-left text-[#e8fff1] transition hover:bg-[#36C98B]/18 disabled:cursor-not-allowed disabled:opacity-70"
-          data-testid="button-toggle-full-goal"
-        >
-          <Eye className="h-4 w-4 shrink-0 text-[#8ef0bb]" />
-          <span className="min-w-0 flex-1 truncate text-sm font-semibold">{goal.trim() || t.goalNotSet}</span>
-        </button>
+    <>
+      <section id="goal-section" data-testid="goal-section" className="border-t border-white/10 px-3 py-2">
+        <div className="flex items-baseline gap-2">
+          <button
+            type="button"
+            onClick={() => hasGoal && setShowFullGoal((current) => !current)}
+            disabled={!hasGoal}
+            className="min-w-0 flex-1 truncate text-left text-[13px] font-semibold text-white disabled:cursor-default"
+            data-testid="button-toggle-full-goal"
+            title={goal.trim() || t.goalNotSet}
+          >
+            {goal.trim() || t.goalNotSet}
+          </button>
+          {hasGoal ? (
+            <span className="shrink-0 font-mono text-[12px] leading-none text-white" data-testid="goal-momentum-percent">
+              {percentLabel}
+            </span>
+          ) : null}
+        </div>
 
-        {!hasGoal ? (
-          <Button type="button" size="sm" onClick={() => setIsEditingGoal(true)} data-testid="button-open-goal-editor">
-            <Target className="mr-1.5 h-4 w-4" />
-            {languageSafeSetGoal(t.setGoal, false)}
-          </Button>
+        {hasGoal && showFullGoal ? (
+          <div className="mt-1.5 rounded-md bg-white/[0.03] px-2 py-1.5 text-[12px] leading-snug text-[#eaecef]" data-testid="full-goal-text">
+            {goal.trim()}
+          </div>
         ) : null}
 
-        <Button type="button" size="sm" variant="outline" onClick={() => setIsEditingGoal(true)} disabled={!hasGoal} className={!hasGoal ? "hidden" : ""} data-testid="button-edit-goal">
-          {languageSafeSetGoal(t.setGoal, true)}
-        </Button>
+        {hasGoal ? <GoalMomentumBar momentum={goalMomentum} language={language} /> : null}
 
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          onClick={onGoalComplete}
-          disabled={!hasGoal}
-          className={hasGoal ? "" : "col-span-2"}
-          data-testid="button-complete-goal"
-        >
-          <Check className="mr-1.5 h-4 w-4" />
-          {t.goalCompleted}
-        </Button>
-      </div>
-
-      {hasGoal && showFullGoal ? (
-        <div className="mt-2 rounded-md border border-white/10 bg-black/25 p-2.5 text-sm leading-relaxed text-white" data-testid="full-goal-text">
-          {goal.trim()}
+        <div className="mt-2 flex gap-1.5">
+          <button
+            type="button"
+            onClick={() => setIsEditingGoal(true)}
+            className={`${actionButtonClass} ${isEditingGoal ? "border-[#f0b90b]/70 text-[#f0b90b]" : ""}`}
+            data-testid={hasGoal ? "button-edit-goal" : "button-open-goal-editor"}
+            aria-label={editLabel}
+            title={editLabel}
+          >
+            {shortEdit}
+          </button>
+          {hasGoal ? (
+            <>
+              <button
+                type="button"
+                onClick={onGoalComplete}
+                className={`${actionButtonClass} ${isGoalCompleted ? "text-[#20b26c]" : ""}`}
+                data-testid="button-complete-goal"
+                aria-pressed={isGoalCompleted}
+                aria-label={t.goalCompleted}
+                title={t.completeGoal}
+              >
+                {shortDone}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowAnalysis((current) => !current)}
+                className={`${actionButtonClass} ${showAnalysis ? "border-[#f0b90b]/70 text-[#f0b90b]" : ""}`}
+                data-testid="button-run-goal-analysis"
+                aria-expanded={showAnalysis}
+                aria-label={periodActionLabel}
+                title={periodActionLabel}
+              >
+                {periodShortLabel}
+              </button>
+            </>
+          ) : null}
         </div>
-      ) : null}
 
-      {hasGoal ? <GoalMomentumBar momentum={goalMomentum} language={language} scope="window" /> : null}
+        {isEditingGoal ? (
+          <div className="mt-2 space-y-2">
+            <Textarea
+              value={draftGoal}
+              onChange={(event) => setDraftGoal(event.target.value)}
+              placeholder={t.goalPlaceholder}
+              className="min-h-[72px] border-white/10 bg-black/40 text-[13px]"
+              data-testid="textarea-goal"
+            />
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  onGoalSave(draftGoal.trim());
+                  setIsEditingGoal(false);
+                }}
+                disabled={isSavingGoal}
+                className="h-7 rounded-md bg-[#f0b90b] px-3 text-[12px] font-semibold text-black disabled:opacity-50"
+                data-testid="button-save-goal"
+              >
+                {isSavingGoal ? t.saving : t.save}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setDraftGoal(goal);
+                  setIsEditingGoal(false);
+                }}
+                className="h-7 rounded-md border border-white/10 px-3 text-[12px] text-[#eaecef]"
+                data-testid="button-cancel-goal"
+              >
+                {t.cancel}
+              </button>
+            </div>
+          </div>
+        ) : null}
 
-      {isExpanded ? (
-        <>
-          {!isEditingGoal ? (
-            <div className="mt-3 flex flex-wrap gap-2">
-              <Button type="button" size="sm" variant="outline" onClick={() => setShowAnalysis((current) => !current)} disabled={!hasGoal} data-testid="button-run-goal-analysis">
-                {periodActionLabel}
-              </Button>
-            </div>
-          ) : (
-            <div className="mt-3 space-y-3">
-              <Textarea
-                value={draftGoal}
-                onChange={(event) => setDraftGoal(event.target.value)}
-                placeholder={t.goalPlaceholder}
-                className="min-h-[84px]"
-                data-testid="textarea-goal"
-              />
-              <p className="text-xs leading-relaxed text-[#e8fff1]">{t.quickStartHint}</p>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  onClick={() => {
-                    onGoalSave(draftGoal.trim());
-                    setIsEditingGoal(false);
-                  }}
-                  disabled={isSavingGoal}
-                  data-testid="button-save-goal"
-                >
-                  {isSavingGoal ? t.saving : t.save}
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    setDraftGoal(goal);
-                    setIsEditingGoal(false);
-                  }}
-                  data-testid="button-cancel-goal"
-                >
-                  {t.cancel}
-                </Button>
+        {showAnalysis ? (
+          <div className="mt-2 border-t border-white/10 pt-2">
+            {!hasGoal ? (
+              <p className="text-[12px] text-[#eaecef]">{t.noGoal}</p>
+            ) : !goalAnalysis ? (
+              <p className="text-[12px] text-[#eaecef]">{t.analysisEmpty}</p>
+            ) : (
+              <div className="space-y-2">
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-[#848e9c]">{t.direction}</p>
+                  <p className="mt-1 text-[12px] leading-snug text-[#eaecef]">{goalAnalysis.summary}</p>
+                </div>
+                <GoalMomentumBar momentum={periodMomentum} language={language} scope="period" />
+                <div className="grid gap-2">
+                  <GoalEntries title={t.toward} tone="positive" entries={towardEntries} />
+                  <GoalEntries title={t.away} tone="negative" entries={awayEntries} />
+                </div>
               </div>
-            </div>
-          )}
-          <DailyTasksPanel
-            t={t}
-            tasks={dailyTasks}
-            todayKey={todayKey}
-            draftTask={draftTask}
-            draftTaskImpact={draftTaskImpact}
-            onDraftTaskChange={onDraftTaskChange}
-            onDraftTaskImpactChange={onDraftTaskImpactChange}
-            onAddDailyTask={onAddDailyTask}
-            onCompleteDailyTask={onCompleteDailyTask}
-            onDeleteDailyTask={onDeleteDailyTask}
-            onToggleDailyTaskPin={onToggleDailyTaskPin}
-            onReorderDailyTasks={onReorderDailyTasks}
-          />
-        </>
-      ) : null}
+            )}
+          </div>
+        ) : null}
+      </section>
 
-      {isExpanded && showAnalysis ? (
-        <div className="mt-4 rounded-lg border border-white/10 bg-black/25 p-3">
-          {!hasGoal ? (
-            <p className="text-sm text-[#e8fff1]">{t.noGoal}</p>
-          ) : !goalAnalysis ? (
-            <p className="text-sm text-[#e8fff1]">{t.analysisEmpty}</p>
-          ) : (
-            <div className="space-y-3">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-[#aef7cf]">{t.direction}</p>
-                <p className="mt-1 text-sm text-foreground">{goalAnalysis.summary}</p>
-              </div>
-              <GoalMomentumBar momentum={periodMomentum} language={language} scope="period" />
-              <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-                <GoalEntries title={t.toward} tone="positive" entries={towardEntries} />
-                <GoalEntries title={t.away} tone="negative" entries={awayEntries} />
-              </div>
-            </div>
-          )}
-        </div>
-      ) : null}
-    </section>
+      <DailyTasksPanel
+        t={t}
+        tasks={dailyTasks}
+        todayKey={todayKey}
+        draftTask={draftTask}
+        draftTaskImpact={draftTaskImpact}
+        onDraftTaskChange={onDraftTaskChange}
+        onDraftTaskImpactChange={onDraftTaskImpactChange}
+        onAddDailyTask={onAddDailyTask}
+        onCompleteDailyTask={onCompleteDailyTask}
+        onDeleteDailyTask={onDeleteDailyTask}
+        onToggleDailyTaskPin={onToggleDailyTaskPin}
+        onReorderDailyTasks={onReorderDailyTasks}
+      />
+    </>
   );
 }
 
-function describeMomentum(momentum: GoalMomentum, language: "ru" | "en", scope: "window" | "period") {
+function compactCaption(momentum: GoalMomentum, language: "ru" | "en", scope: "window" | "period") {
+  const windowSuffix = language === "ru" ? "30д" : "30d";
+  const periodSuffix = language === "ru" ? "отрезок" : "range";
+  const suffix = scope === "window" ? windowSuffix : periodSuffix;
+
   if (momentum.tone === "empty") {
-    if (language === "ru") {
-      return scope === "window"
-        ? "За 30 дней ещё нет событий. Первая запись сдвинет эту полосу."
-        : "За выбранный отрезок ещё нет событий.";
-    }
-    return scope === "window"
-      ? "No events in the last 30 days yet. The first entry moves this bar."
-      : "No events in the selected range yet.";
+    return language === "ru" ? `нет событий · ${suffix}` : `no events · ${suffix}`;
   }
 
   if (momentum.directional === 0) {
-    return language === "ru"
-      ? "События есть, но почти не связаны с целью."
-      : "There are events, but they barely touch the goal.";
+    return language === "ru" ? `вне цели · ${suffix}` : `off goal · ${suffix}`;
   }
 
   return language === "ru"
-    ? `${momentum.toward} из ${momentum.directional} значимых событий ведут к цели.`
-    : `${momentum.toward} of ${momentum.directional} meaningful events move toward the goal.`;
+    ? `${momentum.toward}/${momentum.directional} к цели · ${suffix}`
+    : `${momentum.toward}/${momentum.directional} to goal · ${suffix}`;
 }
 
 function GoalMomentumBar({
   momentum,
   language,
-  scope,
+  scope = "window",
 }: {
   momentum: GoalMomentum;
   language: "ru" | "en";
-  scope: "window" | "period";
+  scope?: "window" | "period";
 }) {
-  const title =
-    scope === "window"
-      ? language === "ru"
-        ? "Курс к цели · 30 дней"
-        : "Toward the goal · 30 days"
-      : language === "ru"
-        ? "Этот отрезок графика"
-        : "This chart range";
+  const percent = momentum.tone === "empty" ? 0 : momentum.percent;
 
   return (
-    <div className={scope === "window" ? "mt-3" : ""} data-testid={scope === "window" ? "goal-momentum" : "goal-momentum-period"}>
-      <div className="mb-1.5 flex items-baseline justify-between gap-2">
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-[#aef7cf]">{title}</p>
-        <span className="font-mono text-xs text-white" data-testid={scope === "window" ? "goal-momentum-percent" : undefined}>
-          {momentum.tone === "empty" ? "—" : `${momentum.percent}%`}
-        </span>
+    <div className={scope === "window" ? "mt-1.5" : ""} data-testid={scope === "window" ? "goal-momentum" : "goal-momentum-period"}>
+      {scope === "period" ? (
+        <div className="mb-1 flex items-baseline justify-between gap-2">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-[#848e9c]">
+            {language === "ru" ? "Этот отрезок" : "This range"}
+          </p>
+          <span className="font-mono text-[11px] text-white">{momentum.tone === "empty" ? "—" : `${momentum.percent}%`}</span>
+        </div>
+      ) : null}
+      <div className="h-0.5 overflow-hidden rounded-full bg-white/10">
+        <div className="h-full rounded-full bg-[#0ecb81]" style={{ width: `${percent}%` }} />
       </div>
-      <Progress value={momentum.tone === "empty" ? 0 : momentum.percent} className="h-1.5 bg-white/10" />
-      <p className="mt-1.5 text-[11px] leading-relaxed text-[#d7f7e3]">{describeMomentum(momentum, language, scope)}</p>
+      <p className="mt-1 text-[11px] leading-none text-[#848e9c]">{compactCaption(momentum, language, scope)}</p>
     </div>
   );
 }
@@ -341,59 +345,61 @@ function DailyTasksPanel({
   };
 
   return (
-    <div className="mt-4 rounded-lg border border-[#ff4d8d]/75 bg-[radial-gradient(circle_at_12%_0%,rgba(255,77,141,0.42),transparent_34%),linear-gradient(135deg,rgba(98,36,255,0.34),rgba(255,54,84,0.22)_52%,rgba(18,6,16,0.92))] p-3 shadow-[0_0_0_1px_rgba(255,77,141,0.18),0_0_28px_rgba(255,54,116,0.24)]">
+    <div>
       <button
         type="button"
         onClick={() => setIsTasksExpanded((current) => !current)}
-        className="flex w-full items-center justify-between gap-3 text-left"
+        className="flex w-full items-center gap-2 border-t border-white/10 px-3 py-2 text-left"
         data-testid="button-toggle-daily-tasks"
+        aria-expanded={isTasksExpanded}
         aria-label={isTasksExpanded ? t.collapse : t.expand}
       >
-        <div className="min-w-0">
-          <p className="text-xs font-extrabold uppercase tracking-wide text-[#ffd6e6] drop-shadow-[0_0_10px_rgba(255,77,141,0.5)]">{t.tasks}</p>
-          <p className="mt-0.5 text-[11px] font-medium text-[#e8fff1]">
-            {completedTodayCount}/{tasks.length} {t.done}
-            {overdueCount > 0 ? <span className="ml-2 text-[#ff9ca3]">{overdueCount} {t.overdueTasks}</span> : null}
-          </p>
-          <p className="mt-1 text-[11px] leading-relaxed text-white/86">{t.taskCompletionHint}</p>
-        </div>
-        {isTasksExpanded ? <ChevronUp className="h-4 w-4 shrink-0 text-[#ffd6e6]" /> : <ChevronDown className="h-4 w-4 shrink-0 text-[#ffd6e6]" />}
+        <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-white">
+          {t.tasks} ({completedTodayCount}/{tasks.length})
+        </span>
+        {overdueCount > 0 ? <span className="shrink-0 text-[11px] text-[#f6465d]">{overdueCount} {t.overdueTasks}</span> : null}
+        <ChevronDown className={`h-4 w-4 shrink-0 text-[#848e9c] transition-transform duration-200 ${isTasksExpanded ? "rotate-180" : ""}`} />
       </button>
 
       {isTasksExpanded ? (
-        <>
+        <div className="space-y-2 px-3 pb-2.5">
           <form
-            className="mt-3 space-y-3"
+            className="space-y-2"
             onSubmit={(event) => {
               event.preventDefault();
               onAddDailyTask();
             }}
           >
-            <div className="flex gap-2">
+            <div className="flex gap-1.5">
               <input
                 value={draftTask}
                 onChange={(event) => onDraftTaskChange(event.target.value)}
                 placeholder={t.taskPlaceholder}
-                className="min-w-0 flex-1 rounded-md border border-white/10 bg-background/80 px-3 py-2 text-sm text-foreground outline-none transition focus:border-primary"
+                className="min-w-0 flex-1 rounded-md border border-white/10 bg-black/40 px-2.5 py-1.5 text-[13px] text-white outline-none transition focus:border-[#f0b90b]"
                 data-testid="input-daily-task"
               />
-              <Button type="submit" size="icon" disabled={!draftTask.trim()} aria-label={t.addTask} data-testid="button-add-daily-task">
+              <button
+                type="submit"
+                disabled={!draftTask.trim()}
+                aria-label={t.addTask}
+                data-testid="button-add-daily-task"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#f0b90b] text-black disabled:opacity-40"
+              >
                 <Plus className="h-4 w-4" />
-              </Button>
+              </button>
             </div>
 
-            <div className="rounded-md border border-white/8 bg-white/[0.03] p-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-[#d7f7e3]">{t.taskImpact}</p>
-                <span className={`rounded-full px-2 py-0.5 text-[11px] ${hasTaskImpact ? "bg-[#36C98B]/10 text-[#8ef0bb]" : "bg-white/5 text-[#d7f7e3]"}`}>
+            <div>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-[#848e9c]">{t.taskImpact}</p>
+                <span className="text-[10px] text-[#848e9c]">
                   {hasTaskImpact ? `${Object.values(draftTaskImpact).filter((value) => value !== 0).length}/4` : t.noImpact}
                 </span>
               </div>
-              <p className="mt-1 text-[11px] leading-relaxed text-[#bfeccc]">{t.taskImpactHint}</p>
-              <div className="mt-2 grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-4 gap-1">
                 {impactItems.map((item) => (
-                  <label key={item.key} className="space-y-1">
-                    <span className="text-[11px] font-medium text-[#d7f7e3]">{item.label}</span>
+                  <label key={item.key} className="min-w-0 space-y-0.5">
+                    <span className="block truncate text-[10px] text-[#848e9c]">{item.label}</span>
                     <input
                       type="number"
                       min={-1000}
@@ -407,7 +413,7 @@ function DailyTasksPanel({
                           [item.key]: Number.isFinite(value) ? Math.max(-1000, Math.min(1000, Math.round(value))) : 0,
                         });
                       }}
-                      className="h-9 w-full rounded-md border border-white/10 bg-background/80 px-2 text-sm text-foreground outline-none transition focus:border-primary"
+                      className="h-7 w-full rounded-md border border-white/10 bg-black/40 px-1 text-[12px] text-white outline-none transition focus:border-[#f0b90b]"
                       data-testid={`input-task-impact-${item.key}`}
                     />
                   </label>
@@ -417,7 +423,7 @@ function DailyTasksPanel({
           </form>
 
           {tasks.length > 0 ? (
-            <Reorder.Group axis="y" values={reorderTaskIds} onReorder={setReorderTaskIds} className="mt-3 space-y-2">
+            <Reorder.Group axis="y" values={reorderTaskIds} onReorder={setReorderTaskIds} className="space-y-1.5">
               {orderedTasks.map((task) => {
                 const completedToday = task.completedDates.includes(todayKey);
                 const isOverdue = (task.missedDates ?? []).length > 0;
@@ -432,14 +438,14 @@ function DailyTasksPanel({
                     whileDrag={{ scale: 1.01, zIndex: 20 }}
                     onDragStart={() => setDraggedTaskId(task.id)}
                     onDragEnd={() => finishDrag()}
-                    className={`flex cursor-grab touch-none select-none items-center gap-2 rounded-md border p-2 active:cursor-grabbing ${
+                    className={`flex cursor-grab touch-none select-none items-center gap-1.5 rounded-md border p-1.5 active:cursor-grabbing ${
                       draggedTaskId === task.id
-                        ? "relative z-20 border-[#ff9ca3]/70 bg-[#1f4f3d] shadow-[0_18px_32px_rgba(0,0,0,0.34),0_0_0_1px_rgba(255,156,163,0.28)]"
+                        ? "relative z-20 border-[#f0b90b]/50 bg-[#1e2329] shadow-[0_10px_24px_rgba(0,0,0,0.35)]"
                         : isOverdue
-                          ? "border-[#ff5b73]/55 bg-[#4d1018]/72 shadow-[0_0_18px_rgba(255,91,115,0.14)]"
+                          ? "border-[#f6465d]/40 bg-[#2a1518]"
                           : task.pinned
-                            ? "border-[#36C98B]/30 bg-[#36C98B]/10"
-                            : "border-white/8 bg-white/[0.03]"
+                            ? "border-[#f0b90b]/35 bg-[#f0b90b]/10"
+                            : "border-white/10 bg-white/[0.03]"
                     }`}
                     title="Зажми и перетащи задачу"
                     data-testid={`daily-task-row-${task.id}`}
@@ -450,21 +456,21 @@ function DailyTasksPanel({
                       onPointerDown={(event) => event.stopPropagation()}
                       onClick={() => onCompleteDailyTask(task)}
                       disabled={completedToday && !isOverdue}
-                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md border transition ${
+                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md border transition ${
                         isOverdue
-                          ? "border-[#ff9ca3]/50 bg-[#ff5b73]/15 text-[#ffd6de] hover:bg-[#ff5b73]/25"
+                          ? "border-[#f6465d]/40 bg-[#f6465d]/10 text-[#f6465d]"
                           : completedToday
-                          ? "border-[#36C98B]/40 bg-[#36C98B]/15 text-[#8ef0bb]"
-                          : "border-white/10 bg-white/5 text-[#d7f7e3] hover:bg-white/10 hover:text-white"
+                            ? "border-[#20b26c]/40 bg-[#13281f] text-[#20b26c]"
+                            : "border-white/10 bg-white/5 text-[#848e9c] hover:text-white"
                       }`}
                       aria-label={isOverdue ? t.overdueTask : completedToday ? t.doneToday : t.completeTask}
                       data-testid={`button-complete-task-${task.id}`}
                     >
-                      <Check className="h-4 w-4" />
+                      <Check className="h-3.5 w-3.5" />
                     </button>
                     <div className="min-w-0 flex-1">
-                      <p className={`whitespace-normal break-words text-sm leading-snug ${completedToday && !isOverdue ? "text-[#bfeccc] line-through" : "text-white"}`}>{task.text}</p>
-                      <p className={`mt-1 whitespace-normal break-words text-[11px] leading-snug ${isOverdue ? "text-[#ffd6de]" : "text-[#bfeccc]"}`}>
+                      <p className={`whitespace-normal break-words text-[13px] leading-snug ${completedToday && !isOverdue ? "text-[#848e9c] line-through" : "text-white"}`}>{task.text}</p>
+                      <p className={`mt-0.5 whitespace-normal break-words text-[10px] leading-snug ${isOverdue ? "text-[#f6465d]" : "text-[#848e9c]"}`}>
                         {isOverdue ? `${t.overdueTask}: ${task.missedDates[0]}` : completedToday ? t.doneToday : t.completeTask} - {formatTaskImpact(task.impact, t)}
                       </p>
                     </div>
@@ -473,36 +479,36 @@ function DailyTasksPanel({
                       data-no-task-drag="true"
                       onPointerDown={(event) => event.stopPropagation()}
                       onClick={() => onToggleDailyTaskPin(task.id)}
-                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md border transition ${
+                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md border transition ${
                         task.pinned
-                          ? "border-[#36C98B]/35 bg-[#36C98B]/15 text-[#8ef0bb] hover:bg-[#36C98B]/20"
-                          : "border-white/10 bg-white/5 text-[#d7f7e3] hover:bg-white/10 hover:text-white"
+                          ? "border-[#f0b90b]/40 bg-[#f0b90b]/10 text-[#f0b90b]"
+                          : "border-white/10 bg-white/5 text-[#848e9c] hover:text-white"
                       }`}
                       aria-label={task.pinned ? unpinTaskLabel : pinTaskLabel}
                       title={task.pinned ? unpinTaskLabel : pinTaskLabel}
                       data-testid={`button-pin-task-${task.id}`}
                     >
-                      {task.pinned ? <PinOff className="h-4 w-4" /> : <Pin className="h-4 w-4" />}
+                      {task.pinned ? <PinOff className="h-3.5 w-3.5" /> : <Pin className="h-3.5 w-3.5" />}
                     </button>
                     <button
                       type="button"
                       data-no-task-drag="true"
                       onPointerDown={(event) => event.stopPropagation()}
                       onClick={() => onDeleteDailyTask(task.id)}
-                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-white/10 bg-white/5 text-[#d7f7e3] transition hover:bg-white/10 hover:text-white"
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-white/10 bg-white/5 text-[#848e9c] transition hover:text-white"
                       aria-label={t.deleteTask}
                       data-testid={`button-delete-task-${task.id}`}
                     >
-                      <Trash2 className="h-4 w-4" />
+                      <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </Reorder.Item>
                 );
               })}
             </Reorder.Group>
           ) : (
-            <p className="mt-3 text-sm text-[#d7f7e3]">{t.noTasks}</p>
+            <p className="text-[12px] text-[#848e9c]">{t.noTasks}</p>
           )}
-        </>
+        </div>
       ) : null}
     </div>
   );
@@ -531,21 +537,23 @@ function GoalEntries({
   tone: "positive" | "negative";
   entries: NonNullable<GoalAnalysisResult>["towardEntries"];
 }) {
-  const toneClasses = tone === "positive" ? "border-positive/20 bg-positive/5 text-positive" : "border-negative/20 bg-negative/5 text-negative";
+  const toneClasses = tone === "positive"
+    ? "border-[#20b26c]/30 bg-[#13281f] text-[#20b26c]"
+    : "border-[#f6465d]/30 bg-[#2a1518] text-[#f6465d]";
 
   return (
-    <div className={`rounded-md border p-3 ${toneClasses}`}>
-      <p className="text-xs font-medium uppercase tracking-wide">{title}</p>
-      <div className="mt-2 space-y-2">
+    <div className={`rounded-md border p-2.5 ${toneClasses}`}>
+      <p className="text-[10px] font-semibold uppercase tracking-wide">{title}</p>
+      <div className="mt-1.5 space-y-1.5">
         {entries.length > 0 ? (
           entries.map((entry) => (
-            <div key={entry.id} className="text-sm text-foreground">
-              <div className={`font-medium ${tone === "positive" ? "text-positive" : "text-negative"}`}>{entry.text}</div>
-              <div className="text-xs text-[#d7f7e3]">{entry.reason}</div>
+            <div key={entry.id} className="text-[12px] text-[#eaecef]">
+              <div className="font-medium">{entry.text}</div>
+              <div className="text-[11px] text-[#848e9c]">{entry.reason}</div>
             </div>
           ))
         ) : (
-          <p className="text-sm text-[#d7f7e3]">-</p>
+          <p className="text-[12px] text-[#848e9c]">-</p>
         )}
       </div>
     </div>

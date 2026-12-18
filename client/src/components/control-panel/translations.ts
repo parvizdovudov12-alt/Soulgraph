@@ -205,6 +205,31 @@ export function getControlPanelText(language: string, hasGoal: boolean): Control
   };
 }
 
+export function getPeriodShortLabel(timeframe: Timeframe, language: string) {
+  const labels = {
+    ru: {
+      "1m": "Час",
+      "1D": "День",
+      "1W": "Неделя",
+      "1M": "Месяц",
+      "3M": "3 мес",
+      "1Y": "Год",
+      ALL: "Путь",
+    },
+    en: {
+      "1m": "Hour",
+      "1D": "Day",
+      "1W": "Week",
+      "1M": "Month",
+      "3M": "3 mo",
+      "1Y": "Year",
+      ALL: "All",
+    },
+  } as const;
+
+  return labels[language === "ru" ? "ru" : "en"][timeframe];
+}
+
 export function getPeriodActionLabel(timeframe: Timeframe, language: string) {
   const labels = {
     ru: {
