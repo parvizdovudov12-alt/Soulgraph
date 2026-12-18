@@ -82,7 +82,7 @@ export function GoalSection({
 
   return (
     <>
-      <section id="goal-section" data-testid="goal-section" className="border-t border-white/10 px-3 py-2">
+      <section id="goal-section" data-testid="goal-section" className="border-t border-white/10 px-3 py-2 lg:px-2.5 lg:py-1.5">
         <div className="flex items-baseline gap-2">
           <button
             type="button"
@@ -349,7 +349,7 @@ function DailyTasksPanel({
       <button
         type="button"
         onClick={() => setIsTasksExpanded((current) => !current)}
-        className="flex w-full items-center gap-2 border-t border-white/10 px-3 py-2 text-left"
+        className="flex w-full items-center gap-2 border-t border-white/10 px-3 py-2 text-left lg:px-2.5 lg:py-1.5"
         data-testid="button-toggle-daily-tasks"
         aria-expanded={isTasksExpanded}
         aria-label={isTasksExpanded ? t.collapse : t.expand}

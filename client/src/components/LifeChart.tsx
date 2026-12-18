@@ -784,6 +784,20 @@ export default function LifeChart({
   const hoveredEvents = hoverTime !== null ? activeCandle?.events ?? [] : [];
 
   const formatStudy = (value: number | null) => (value == null ? "—" : value.toFixed(2));
+  const maLegend = (
+    <>
+      <span className="shrink-0 text-[#eaecef]" data-testid="chart-candle-time">
+        {activeCandle ? formatPeriodLabel(activeCandle.time, timeframe, language) : "—"}
+      </span>
+      <span className="shrink-0 text-[#848e9c]">{copy.open} <span className="text-[#eaecef]">{(activeCandle?.open ?? 0).toFixed(2)}</span></span>
+      <span className="shrink-0 text-[#848e9c]">{copy.high} <span className="text-[#20b26c]">{(activeCandle?.high ?? 0).toFixed(2)}</span></span>
+      <span className="shrink-0 text-[#848e9c]">{copy.low} <span className="text-[#ef454a]">{(activeCandle?.low ?? 0).toFixed(2)}</span></span>
+      <span className="shrink-0 text-[#848e9c]">{copy.close} <span className={changeUp ? "text-[#20b26c]" : "text-[#ef454a]"}>{(activeCandle?.close ?? 0).toFixed(2)}</span></span>
+      <span className="text-[#f0b90b]">MA7: {formatStudy(studyReadout.ma7)}</span>
+      <span className="text-[#b388ff]">MA14: {formatStudy(studyReadout.ma14)}</span>
+      <span className="text-[#5b8def]">MA28: {formatStudy(studyReadout.ma28)}</span>
+    </>
+  );
   const overlayButtons: Array<{ id: OverlayKey; label: string }> = [
     { id: "ma", label: "MA" },
     { id: "ema", label: "EMA" },
@@ -797,10 +811,10 @@ export default function LifeChart({
   ];
 
   return (
-    <div className={presentation === "bybit" ? "flex h-full min-h-0 flex-1 flex-col bg-black" : "flex h-[68vh] min-h-[460px] flex-col overflow-hidden rounded-sm border border-white/10 bg-[#0b0e11] shadow-[0_18px_70px_rgba(0,0,0,0.45)] sm:h-[62vh] lg:h-full lg:min-h-0"} data-testid="life-chart">
+    <div className={presentation === "bybit" ? "relative flex h-full min-h-0 flex-1 flex-col bg-black" : "flex h-[68vh] min-h-[460px] flex-col overflow-hidden rounded-sm border border-white/10 bg-[#0b0e11] shadow-[0_18px_70px_rgba(0,0,0,0.45)] sm:h-[62vh] lg:h-full lg:min-h-0"} data-testid="life-chart">
       {presentation === "bybit" ? (
         <>
-          <div className="flex shrink-0 items-center gap-2 px-3 py-1 text-[12px] text-[#848e9c]">
+          <div className="flex shrink-0 items-center gap-2 px-3 py-1 text-[12px] text-[#848e9c] lg:h-6 lg:px-2 lg:py-0">
             <span className="shrink-0">{language === "ru" ? "Группа" : "Group"}</span>
             <div className="flex min-w-0 gap-3 overflow-x-auto">
               {TIMEFRAMES.map((option) => (
@@ -822,17 +836,8 @@ export default function LifeChart({
               <button type="button" className="flex h-6 w-6 items-center justify-center text-[#848e9c]" onClick={goToLatest} data-testid="button-chart-latest" title={copy.latest}><Expand className="h-3.5 w-3.5" /></button>
             </div>
           </div>
-          <div className="flex shrink-0 gap-3 overflow-x-auto px-3 pb-1 font-mono text-[11px]" data-testid="chart-ma-legend">
-            <span className="shrink-0 text-[#eaecef]" data-testid="chart-candle-time">
-              {activeCandle ? formatPeriodLabel(activeCandle.time, timeframe, language) : "—"}
-            </span>
-            <span className="shrink-0 text-[#848e9c]">{copy.open} <span className="text-[#eaecef]">{(activeCandle?.open ?? 0).toFixed(2)}</span></span>
-            <span className="shrink-0 text-[#848e9c]">{copy.high} <span className="text-[#20b26c]">{(activeCandle?.high ?? 0).toFixed(2)}</span></span>
-            <span className="shrink-0 text-[#848e9c]">{copy.low} <span className="text-[#ef454a]">{(activeCandle?.low ?? 0).toFixed(2)}</span></span>
-            <span className="shrink-0 text-[#848e9c]">{copy.close} <span className={changeUp ? "text-[#20b26c]" : "text-[#ef454a]"}>{(activeCandle?.close ?? 0).toFixed(2)}</span></span>
-            <span className="text-[#f0b90b]">MA7: {formatStudy(studyReadout.ma7)}</span>
-            <span className="text-[#b388ff]">MA14: {formatStudy(studyReadout.ma14)}</span>
-            <span className="text-[#5b8def]">MA28: {formatStudy(studyReadout.ma28)}</span>
+          <div className="flex shrink-0 gap-3 overflow-x-auto px-3 pb-1 font-mono text-[11px] lg:hidden" data-testid="chart-ma-legend">
+            {maLegend}
           </div>
         </>
       ) : null}
@@ -895,6 +900,11 @@ export default function LifeChart({
           style={{ touchAction: "none" }}
           data-testid="chart-container"
         />
+        {presentation === "bybit" ? (
+          <div className="pointer-events-none absolute left-2 right-16 top-1 z-20 hidden gap-3 overflow-hidden whitespace-nowrap font-mono text-[10px] leading-none lg:flex">
+            {maLegend}
+          </div>
+        ) : null}
         <div className="pointer-events-none absolute bottom-7 right-0 z-20 h-[24%] w-16 bg-[#0b0e11]" aria-hidden />
 
         {presentation === "bybit" && extremes ? (
@@ -985,7 +995,7 @@ export default function LifeChart({
       </div>
 
       {presentation === "bybit" ? (
-        <div className="flex shrink-0 items-center gap-3 overflow-x-auto border-t border-white/10 px-3 py-1.5 text-[11px] font-semibold" data-testid="chart-indicator-tabs">
+        <div className="flex shrink-0 items-center gap-3 overflow-x-auto border-t border-white/10 px-3 py-1.5 text-[11px] font-semibold lg:h-7 lg:gap-2.5 lg:px-2 lg:py-0" data-testid="chart-indicator-tabs">
           {overlayButtons.map((button) => (
             <button
               key={button.id}

@@ -6,9 +6,10 @@ interface QuickLogBarProps {
   disabled?: boolean;
   compact?: boolean;
   wrap?: boolean;
+  dense?: boolean;
 }
 
-export function QuickLogBar({ onLog, disabled = false, compact = false, wrap = false }: QuickLogBarProps) {
+export function QuickLogBar({ onLog, disabled = false, compact = false, wrap = false, dense = false }: QuickLogBarProps) {
   const { language } = useLanguage();
   const copy =
     language === "ru"
@@ -25,7 +26,7 @@ export function QuickLogBar({ onLog, disabled = false, compact = false, wrap = f
           <p className="mt-1 text-[11px] leading-snug text-[#b8c0cc]">{copy.hint}</p>
         </>
       )}
-      <div className={compact ? `flex min-w-0 gap-1.5 pb-0.5 ${wrap ? "flex-wrap" : "overflow-x-auto"}` : "mt-2 flex min-w-0 flex-wrap gap-1.5"}>
+      <div className={compact ? `flex min-w-0 pb-0.5 ${dense ? "gap-1" : "gap-1.5"} ${wrap ? "flex-wrap" : "overflow-x-auto"}` : "mt-2 flex min-w-0 flex-wrap gap-1.5"}>
         {QUICK_EVENT_PRESETS.map((preset) => {
           const positive = preset.type === "positive";
           return (
@@ -34,7 +35,7 @@ export function QuickLogBar({ onLog, disabled = false, compact = false, wrap = f
               type="button"
               disabled={disabled}
               onClick={() => onLog(preset)}
-              className={`shrink-0 rounded-full border font-medium transition disabled:opacity-50 ${compact ? "px-2 py-0.5 text-[11px]" : "px-3 py-1.5 text-xs"} ${
+              className={`shrink-0 rounded-full border font-medium transition disabled:opacity-50 ${dense ? "px-1.5 py-px text-[10px] leading-4" : compact ? "px-2 py-0.5 text-[11px]" : "px-3 py-1.5 text-xs"} ${
                 positive
                   ? "border-[#22ab94]/45 bg-[#22ab94]/12 text-[#d8fff0] hover:bg-[#22ab94]/22"
                   : "border-[#F23645]/40 bg-[#F23645]/10 text-[#ffd7db] hover:bg-[#F23645]/18"

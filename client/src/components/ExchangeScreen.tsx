@@ -32,22 +32,23 @@ export function ExchangeActionDock({
 }) {
   const { language } = useLanguage();
   const [impact, setImpact] = useState(1);
+  const dense = testIdSuffix === "-desktop";
   const good = language === "ru" ? "+ Хорошее" : "+ Good";
   const bad = language === "ru" ? "− Плохое" : "− Bad";
 
   return (
     <div className={className} data-testid={`exchange-action-dock${testIdSuffix}`}>
-      <QuickLogBar compact wrap={testIdSuffix === "-desktop"} onLog={onQuickLog} disabled={quickDisabled} />
-      <div className="flex shrink-0 items-center gap-2 px-3 pb-[max(0.6rem,env(safe-area-inset-bottom))] pt-1">
-        <button type="button" className="h-11 min-w-0 flex-1 whitespace-nowrap rounded-full bg-[#20b26c] px-3 text-[14px] font-semibold text-black" onClick={onPositive} data-testid={`button-exchange-positive${testIdSuffix}`}>
+      <QuickLogBar compact dense={dense} wrap={dense} onLog={onQuickLog} disabled={quickDisabled} />
+      <div className={dense ? "flex shrink-0 items-center gap-1.5 px-2 pb-2 pt-1" : "flex shrink-0 items-center gap-2 px-3 pb-[max(0.6rem,env(safe-area-inset-bottom))] pt-1"}>
+        <button type="button" className={`${dense ? "h-8 text-[12px]" : "h-11 text-[14px]"} min-w-0 flex-1 whitespace-nowrap rounded-full bg-[#20b26c] px-3 font-semibold text-black`} onClick={onPositive} data-testid={`button-exchange-positive${testIdSuffix}`}>
           {good}
         </button>
-        <div className="flex h-11 w-[4.5rem] shrink-0 items-center justify-center gap-1 rounded-full bg-[#1e2329] font-mono text-[13px]" data-testid={`exchange-impact${testIdSuffix}`}>
+        <div className={`flex shrink-0 items-center justify-center gap-1 rounded-full bg-[#1e2329] font-mono ${dense ? "h-8 w-16 text-[12px]" : "h-11 w-[4.5rem] text-[13px]"}`} data-testid={`exchange-impact${testIdSuffix}`}>
           <button type="button" className="px-1 text-[#848e9c]" onClick={() => setImpact((value) => Math.max(1, value - 1))} aria-label="-">−</button>
           <span>{impact}</span>
           <button type="button" className="px-1 text-[#848e9c]" onClick={() => setImpact((value) => Math.min(10, value + 1))} aria-label="+">+</button>
         </div>
-        <button type="button" className="h-11 min-w-0 flex-1 whitespace-nowrap rounded-full bg-[#f6465d] px-3 text-[14px] font-semibold text-white" onClick={onNegative} data-testid={`button-exchange-negative${testIdSuffix}`}>
+        <button type="button" className={`${dense ? "h-8 text-[12px]" : "h-11 text-[14px]"} min-w-0 flex-1 whitespace-nowrap rounded-full bg-[#f6465d] px-3 font-semibold text-white`} onClick={onNegative} data-testid={`button-exchange-negative${testIdSuffix}`}>
           {bad}
         </button>
       </div>
@@ -217,9 +218,11 @@ export function ExchangeScreen({
     { id: "feed", label: copy.feed },
   ];
 
+  const changeText = `${quote.change > 0 ? "+" : ""}${quote.change.toFixed(2)} ${quote.changePercent > 0 ? "+" : ""}${quote.changePercent.toFixed(2)}%`;
+
   return (
     <section className="flex h-[100dvh] min-h-0 flex-col bg-black text-white lg:h-full" data-testid="exchange-screen">
-      <header className="flex h-11 shrink-0 items-center gap-2 px-2">
+      <header className="flex h-11 shrink-0 items-center gap-2 px-2 lg:hidden">
         <button type="button" className="flex h-8 w-8 items-center justify-center text-white" onClick={() => setTab("chart")} aria-label={copy.chart} data-testid="button-exchange-back">
           <ChevronLeft className="h-5 w-5" />
         </button>
@@ -232,7 +235,7 @@ export function ExchangeScreen({
         </div>
       </header>
 
-      <div className="flex items-start justify-between gap-2 px-3 pb-1">
+      <div className="flex items-start justify-between gap-2 px-3 pb-1 lg:hidden">
         <button type="button" className="min-w-0 text-left" onClick={() => setTab("chart")}>
           <span className="flex items-center gap-1 text-[20px] font-semibold leading-none">
             <span className="truncate">{tokenName || copy.instrument}</span>
@@ -256,31 +259,75 @@ export function ExchangeScreen({
         </div>
       </div>
 
-      <div className="flex gap-4 border-b border-white/10 px-3 text-[13px]">
+      <div className="hidden h-9 shrink-0 items-center gap-3 overflow-x-auto border-b border-white/10 px-3 lg:flex">
+        <button type="button" className="flex min-w-0 shrink items-baseline gap-1.5 text-left" onClick={() => setTab("chart")}>
+          <span className="truncate text-[15px] font-semibold leading-none">{tokenName || copy.instrument}</span>
+          <ChevronDown className="h-3.5 w-3.5 shrink-0 self-center text-[#848e9c]" />
+          <span className="hidden truncate text-[10px] text-[#848e9c] xl:inline">{copy.instrument}</span>
+        </button>
+        <div className="flex shrink-0 items-baseline gap-2">
+          <div className={`font-mono text-[18px] font-semibold leading-none ${priceColor}`} data-testid="exchange-price-desktop">
+            {quote.close.toFixed(2)}
+          </div>
+          <div className={`font-mono text-[11px] leading-none ${priceColor}`}>{changeText}</div>
+        </div>
+        <div className="flex shrink-0 items-center gap-2 font-mono text-[10px] leading-none text-[#848e9c]">
+          <span>{copy.high} <span className="text-white">{quote.high.toFixed(2)}</span></span>
+          <span>{copy.low} <span className="text-white">{quote.low.toFixed(2)}</span></span>
+          <span>{copy.events} <span className="text-white">{quote.events}</span></span>
+        </div>
+        <div className="ml-auto flex shrink-0 items-center gap-1.5">
+          <div className="rounded bg-[#13281f] px-1.5 py-0.5 text-center leading-none">
+            <div className="text-[9px] font-semibold text-[#20b26c]">{copy.badge}</div>
+            <div className="font-mono text-[10px] text-[#20b26c]">{pulse.streak}</div>
+          </div>
+          <div className="flex rounded-full bg-[#1e2329] p-0.5">
+            <button type="button" className={`rounded-full px-2 py-0.5 text-[11px] leading-none ${!listMode ? "bg-[#2b3139] text-white" : "text-[#848e9c]"}`} onClick={() => { setListMode(false); setTab("chart"); }}>
+              ▯
+            </button>
+            <button type="button" className={`rounded-full px-2 py-0.5 text-[11px] leading-none ${listMode ? "bg-[#2b3139] text-white" : "text-[#848e9c]"}`} onClick={() => { setListMode(true); setTab("feed"); }}>
+              ≡
+            </button>
+          </div>
+          <button type="button" className="flex h-7 w-7 items-center justify-center text-white" onClick={onFullscreen} aria-label="Fullscreen">
+            <Maximize2 className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+
+      <div className="flex shrink-0 items-end gap-3 border-b border-white/10 px-3 text-[13px] lg:h-8 lg:items-center lg:gap-2 lg:text-[12px]">
         {tabs.map((item) => (
           <button
             key={item.id}
             type="button"
-            className={`relative pb-2 ${tab === item.id ? "font-semibold text-white" : "text-[#848e9c]"}`}
+            className={`relative pb-2 lg:flex lg:h-8 lg:items-center lg:pb-0 ${tab === item.id ? "font-semibold text-white" : "text-[#848e9c]"}`}
             onClick={() => setTab(item.id)}
             data-testid={`button-exchange-tab-${item.id}`}
           >
             {item.label}
-            {tab === item.id ? <span className="absolute inset-x-0 -bottom-px h-0.5 bg-[#f7a600]" /> : null}
+            {tab === item.id ? <span className="absolute inset-x-0 -bottom-px h-0.5 bg-[#f7a600] lg:bottom-0" /> : null}
           </button>
         ))}
+        <IndicatorsSection
+          layout="inline"
+          title={language === "ru" ? "Показатели" : "Indicators"}
+          items={indicatorItems}
+          values={currentValues}
+          visibleStates={visibleStates}
+          onToggleState={onToggleState}
+        />
       </div>
 
-      <div className={`min-h-0 flex-1 overflow-y-auto lg:flex lg:flex-col ${chartFocused ? "flex flex-col lg:overflow-hidden" : "lg:overflow-y-auto"}`}>
+      <div className={`min-h-0 flex-1 lg:flex lg:flex-col ${chartFocused ? "flex flex-col overflow-hidden" : tab === "chart" && !listMode ? "overflow-y-auto lg:overflow-hidden" : "overflow-y-auto"}`}>
       {tab === "chart" && !listMode ? (
         <>
-          <div className="flex items-start justify-between gap-3 px-3 py-2">
+          <div className="flex items-start justify-between gap-3 px-3 py-2 lg:hidden">
             <div>
               <div className={`font-mono text-[30px] font-semibold leading-none ${priceColor}`} data-testid="exchange-price">
                 {quote.close.toFixed(2)}
               </div>
               <div className={`mt-1 font-mono text-[13px] ${priceColor}`}>
-                {quote.change > 0 ? "+" : ""}{quote.change.toFixed(2)} {quote.changePercent > 0 ? "+" : ""}{quote.changePercent.toFixed(2)}%
+                {changeText}
               </div>
             </div>
             <dl className="grid grid-cols-[auto_auto] gap-x-3 gap-y-0.5 text-right font-mono text-[11px]">
@@ -293,7 +340,7 @@ export function ExchangeScreen({
             </dl>
           </div>
           {notice && noticeVisible ? (
-            <div className="mx-3 mb-1 flex items-center gap-2 rounded bg-[#1a1408] px-2 py-1 text-[11px] text-[#f0b90b]" data-testid="exchange-notice">
+            <div className="mx-3 mb-1 flex shrink-0 items-center gap-2 rounded bg-[#1a1408] px-2 py-1 text-[11px] text-[#f0b90b] lg:mb-0 lg:mt-1 lg:py-0.5" data-testid="exchange-notice">
               <p className="min-w-0 flex-1 truncate">{notice}</p>
               <button type="button" onClick={() => setNoticeVisible(false)} aria-label="Close" className="text-[#848e9c]">
                 <X className="h-3.5 w-3.5" />
@@ -307,7 +354,7 @@ export function ExchangeScreen({
             visibleStates={visibleStates}
             onToggleState={onToggleState}
           />
-          <div className={chartFocused ? "flex min-h-[320px] flex-1 flex-col" : "flex h-[min(44dvh,440px)] min-h-[360px] shrink-0 flex-col lg:h-auto lg:min-h-[420px] lg:flex-1"}>
+          <div className={chartFocused ? "flex min-h-[320px] flex-1 flex-col" : "flex h-[min(44dvh,440px)] min-h-[360px] shrink-0 flex-col lg:h-auto lg:min-h-0 lg:flex-1"}>
             <LifeChart
               presentation="bybit"
               data={data}

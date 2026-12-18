@@ -75,11 +75,11 @@ function StatBlock({ label, state, tone, align = "left" }: StatBlockProps) {
 
   return (
     <div className={align === "right" ? "text-right" : "text-left"}>
-      <div className="text-[8px] uppercase tracking-[0.14em] text-[#8c97a8]">{label}</div>
-      <div className="mt-1 text-[11px] font-semibold leading-none" style={{ color: tone.stateFill }}>
+      <div className="text-[8px] uppercase tracking-[0.14em] text-[#8c97a8] lg:tracking-[0.08em]">{label}</div>
+      <div className="mt-1 text-[11px] font-semibold leading-none lg:mt-0.5 lg:text-[10px]" style={{ color: tone.stateFill }}>
         {stateText(language, state)}
       </div>
-      <div className={`mt-1.5 h-[2px] w-[64px] bg-white/10 ${align === "right" ? "ml-auto" : ""}`}>
+      <div className={`mt-1.5 h-[2px] w-[64px] bg-white/10 lg:mt-1 lg:w-11 ${align === "right" ? "ml-auto" : ""}`}>
         <div
           className="h-full rounded-full transition-all duration-500"
           style={{
@@ -188,13 +188,13 @@ export default function HumanStateModel({ mental, spiritual, financial, physical
   const physicalActive = activeZone === null || activeZone === "physical";
 
   return (
-    <div className="rounded-[18px] border border-white/10 bg-[#05070a] p-4 shadow-[0_0_0_1px_rgba(255,255,255,0.02),0_24px_40px_rgba(0,0,0,0.45)]">
-      <div className="mb-3">
+    <div className="rounded-[18px] border border-white/10 bg-[#05070a] p-4 shadow-[0_0_0_1px_rgba(255,255,255,0.02),0_24px_40px_rgba(0,0,0,0.45)] lg:rounded-xl lg:p-2 lg:shadow-none">
+      <div className="mb-3 lg:mb-1.5">
         <div className="text-[9px] uppercase tracking-[0.22em] text-[#7a8596]">{copy.title}</div>
-        <div className="mt-1 text-[13px] font-semibold text-white">{copy.subtitle}</div>
+        <div className="mt-1 text-[13px] font-semibold text-white lg:mt-0.5 lg:text-[12px] lg:leading-tight">{copy.subtitle}</div>
       </div>
 
-      <div className="relative overflow-hidden rounded-[20px] border border-cyan-500/15 bg-[radial-gradient(circle_at_50%_18%,rgba(0,240,255,0.12),transparent_26%),radial-gradient(circle_at_50%_85%,rgba(214,81,255,0.10),transparent_30%),linear-gradient(180deg,#070a0f_0%,#04060a_100%)] px-2 py-5">
+      <div className="relative overflow-hidden rounded-[20px] border border-cyan-500/15 bg-[radial-gradient(circle_at_50%_18%,rgba(0,240,255,0.12),transparent_26%),radial-gradient(circle_at_50%_85%,rgba(214,81,255,0.10),transparent_30%),linear-gradient(180deg,#070a0f_0%,#04060a_100%)] px-2 py-5 lg:rounded-xl lg:px-1 lg:py-2">
         <style>{`
           @keyframes blueprint-breathe {
             0%,100% { transform: scale(1); }
@@ -203,7 +203,7 @@ export default function HumanStateModel({ mental, spiritual, financial, physical
         `}</style>
         <div className="pointer-events-none absolute inset-0 opacity-20 [background-image:linear-gradient(rgba(140,180,255,0.12)_1px,transparent_1px),linear-gradient(90deg,rgba(140,180,255,0.12)_1px,transparent_1px)] [background-size:28px_28px]" />
 
-        <div className="relative mx-auto flex w-full max-w-[560px] items-center justify-center py-2">
+        <div className="relative mx-auto flex w-full max-w-[560px] items-center justify-center py-2 lg:max-w-none lg:py-0">
           <div className="absolute -left-1 top-4 z-10">
             <StatBlock label={copy.mental} state={mental} tone={mentalTone} />
           </div>
@@ -277,7 +277,7 @@ export default function HumanStateModel({ mental, spiritual, financial, physical
           </div>
         </div>
 
-        <div className={`mt-4 text-center text-sm font-medium ${allGood ? "text-[#d6f7ff]" : "text-[#ff7f7f]"}`}>
+        <div className={`mt-4 text-center text-sm font-medium lg:mt-1.5 lg:text-[11px] lg:leading-tight ${allGood ? "text-[#d6f7ff]" : "text-[#ff7f7f]"}`}>
           {allGood ? copy.statusGood : copy.statusBad}
         </div>
       </div>

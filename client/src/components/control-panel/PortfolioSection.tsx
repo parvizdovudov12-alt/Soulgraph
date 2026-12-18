@@ -201,7 +201,7 @@ function PortfolioCandlestickChart({ candles, profitLabel, lossLabel }: { candle
   const tooltipY = activeCandle ? Math.max(8, Math.min(height - 54, yFor(activeCandle.high) - 48)) : 8;
 
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} className="mt-2 h-[128px] w-full overflow-visible rounded-md bg-black" onMouseLeave={() => setActiveCandleId(null)}>
+    <svg viewBox={`0 0 ${width} ${height}`} className="mt-2 h-[128px] w-full overflow-visible rounded-md bg-black lg:mt-1 lg:h-[84px]" onMouseLeave={() => setActiveCandleId(null)}>
       <defs>
         <linearGradient id="portfolioChartGlow" x1="0" x2="1" y1="0" y2="1">
           <stop offset="0%" stopColor="#07120e" />
@@ -529,14 +529,14 @@ export function PortfolioSection({ isAuthenticated }: { isAuthenticated: boolean
   }, [allPortfolioMovements]);
 
   return (
-    <section className="rounded-lg border border-cyan-400/20 bg-[#050709] p-3 shadow-[0_0_0_1px_rgba(34,211,238,0.04),0_14px_36px_rgba(0,0,0,0.28)]" data-testid="portfolio-section">
+    <section className="rounded-lg border border-cyan-400/20 bg-[#050709] p-3 shadow-[0_0_0_1px_rgba(34,211,238,0.04),0_14px_36px_rgba(0,0,0,0.28)] lg:p-2" data-testid="portfolio-section">
       <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-cyan-200/70">{t.title}</p>
-          <p className="mt-1 text-xs text-white/58">{t.subtitle}</p>
+        <div className="min-w-0">
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-cyan-200/70 lg:text-[10px] lg:tracking-[0.16em]">{t.title}</p>
+          <p className="mt-1 text-xs text-white/58 lg:mt-0.5 lg:truncate lg:text-[10px] lg:leading-tight">{t.subtitle}</p>
         </div>
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-cyan-300 text-slate-950">
-          <BriefcaseBusiness className="h-4 w-4" />
+        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-cyan-300 text-slate-950 lg:h-6 lg:w-6">
+          <BriefcaseBusiness className="h-4 w-4 lg:h-3.5 lg:w-3.5" />
         </div>
       </div>
 
@@ -544,10 +544,10 @@ export function PortfolioSection({ isAuthenticated }: { isAuthenticated: boolean
         <p className="mt-3 rounded-md border border-white/10 bg-white/[0.03] p-2 text-xs leading-relaxed text-white/68">{t.signIn}</p>
       ) : null}
 
-      <div className="mt-3 grid grid-cols-[1fr_auto] gap-2">
-        <div className="rounded-md border border-white/10 bg-white/[0.035] p-2">
+      <div className="mt-3 grid grid-cols-[1fr_auto] gap-2 lg:mt-2 lg:gap-1.5">
+        <div className="rounded-md border border-white/10 bg-white/[0.035] p-2 lg:p-1.5">
           <p className="text-[10px] uppercase tracking-wider text-white/42">{t.value}</p>
-          <p className="mt-1 text-lg font-semibold leading-none text-white">{formatMoney(displayedTotalUsd, "USD")}</p>
+          <p className="mt-1 text-lg font-semibold leading-none text-white lg:text-base">{formatMoney(displayedTotalUsd, "USD")}</p>
           {currencyBalances.length ? (
             <div className="mt-2 flex flex-wrap gap-1">
               {currencyBalances.map((entry) => (
@@ -558,13 +558,13 @@ export function PortfolioSection({ isAuthenticated }: { isAuthenticated: boolean
             </div>
           ) : null}
         </div>
-        <div className="w-20 rounded-md border border-white/10 bg-white/[0.035] p-2 text-right">
+        <div className="w-20 rounded-md border border-white/10 bg-white/[0.035] p-2 text-right lg:w-16 lg:p-1.5">
           <p className="text-[10px] uppercase tracking-wider text-white/42">{t.assets}</p>
-          <p className="mt-1 text-lg font-semibold leading-none text-cyan-200">{totals.count}</p>
+          <p className="mt-1 text-lg font-semibold leading-none text-cyan-200 lg:text-base">{totals.count}</p>
         </div>
       </div>
 
-      <div className="mt-3 grid grid-cols-2 gap-2">
+      <div className="mt-3 grid grid-cols-2 gap-2 lg:mt-2 lg:gap-1.5">
         <Select value={type} onValueChange={(nextType) => setType(nextType as AssetType)}>
           <SelectTrigger className="h-8 border-white/10 bg-black/40 text-xs text-white">
             <SelectValue placeholder={t.category} />
@@ -594,7 +594,7 @@ export function PortfolioSection({ isAuthenticated }: { isAuthenticated: boolean
         <Input value={price} onChange={(event) => setPrice(event.target.value)} inputMode="decimal" placeholder={`${t.price} ${currency}`} className="h-8 border-white/10 bg-black/40 text-xs text-white" />
       </div>
 
-      <div className="mt-2 grid grid-cols-2 gap-2">
+      <div className="mt-2 grid grid-cols-2 gap-2 lg:mt-1.5 lg:gap-1.5">
         <Button
           type="button"
           disabled={!canAdd || addAssetMutation.isPending}
@@ -626,7 +626,7 @@ export function PortfolioSection({ isAuthenticated }: { isAuthenticated: boolean
       ) : null}
       {addAssetMutation.isError ? <p className="mt-2 text-xs leading-relaxed text-red-200">{t.addError}</p> : null}
 
-      <div className="mt-3 rounded-md border border-emerald-400/15 bg-black p-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
+      <div className="mt-3 rounded-md border border-emerald-400/15 bg-black p-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] lg:mt-2 lg:p-1.5">
         <div className="flex items-center justify-between">
           <p className="text-[10px] uppercase tracking-wider text-white/45">{t.chart}</p>
           <span className="text-[10px] text-white/35">{allPortfolioMovements.length}</span>
