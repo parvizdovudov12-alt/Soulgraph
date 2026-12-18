@@ -7,6 +7,8 @@ import bcrypt from "bcryptjs";
 import { MemStorage } from "./storage.ts";
 import { createMailer } from "./mailer.ts";
 import {
+  PASSWORD_RESET_EMAIL_NOT_FOUND_CODE,
+  PASSWORD_RESET_EMAIL_NOT_FOUND_MESSAGE,
   PASSWORD_RESET_INVALID_MESSAGE,
   PASSWORD_RESET_RATE_LIMIT_MESSAGE,
   PASSWORD_RESET_REQUEST_MESSAGE,
@@ -65,7 +67,7 @@ async function withResetApp(
   }
 }
 
-test("forgot-password stores only a token hash and answers the same way for unknown emails", async () => {
+test("forgot-password stores only a token hash and returns 404 for unknown emails", async () => {
   const storage = new MemStorage();
   const passwordHash = await bcrypt.hash("old-password", 10);
   const user = await storage.createUser({
@@ -90,12 +92,14 @@ test("forgot-password stores only a token hash and answers the same way for unkn
     const unknownBody = await unknown.json();
 
     assert.equal(known.status, 200);
-    assert.equal(unknown.status, 200);
-    assert.deepEqual(knownBody, unknownBody);
+    assert.equal(unknown.status, 404);
     assert.equal(knownBody.message, PASSWORD_RESET_REQUEST_MESSAGE);
+    assert.equal(unknownBody.message, PASSWORD_RESET_EMAIL_NOT_FOUND_MESSAGE);
+    assert.equal(unknownBody.code, PASSWORD_RESET_EMAIL_NOT_FOUND_CODE);
     assert.equal(sent.length, 1);
     assert.equal(sent[0].to, "Owner@Example.com");
     assert.equal(JSON.stringify(knownBody).includes("token"), false);
+    assert.equal(JSON.stringify(unknownBody).includes("token"), false);
 
     const token = tokenFromUrl(sent[0].url);
     assert.ok(token.length >= 20);
@@ -220,8 +224,8 @@ test("email and IP rate limits share one response and do not send mail", async (
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ email: "missing@example.com" }),
     });
-    assert.equal(first.status, 200);
-    assert.equal((await first.json()).message, PASSWORD_RESET_REQUEST_MESSAGE);
+    assert.equal(first.status, 404);
+    assert.equal((await first.json()).code, PASSWORD_RESET_EMAIL_NOT_FOUND_CODE);
     assert.equal(second.status, 429);
     assert.equal((await second.json()).message, PASSWORD_RESET_RATE_LIMIT_MESSAGE);
     assert.equal(sent.length, 0);
@@ -243,7 +247,7 @@ test("email and IP rate limits share one response and do not send mail", async (
   });
 });
 
-test("a failing mailer still returns the generic response", async () => {
+test("a failing mailer still returns a successful reset confirmation", async () => {
   const storage = new MemStorage();
   await storage.createUser({
     email: "user@example.com",

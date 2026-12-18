@@ -201,11 +201,13 @@ const copy = {
     twoFactorErrorDescription: r("%D0%9D%D0%B5%20%D1%83%D0%B4%D0%B0%D0%BB%D0%BE%D1%81%D1%8C%20%D0%BF%D0%BE%D0%B4%D1%82%D0%B2%D0%B5%D1%80%D0%B4%D0%B8%D1%82%D1%8C%20%D0%BA%D0%BE%D0%B4."),
     forgotPassword: "Забыли пароль?",
     forgotTitle: "Сброс пароля",
-    forgotDescription: "Введите email. Если аккаунт есть, мы отправим ссылку для нового пароля.",
+    forgotDescription: "Введите email, и мы отправим ссылку для сброса пароля.",
     forgotSubmit: "Отправить ссылку",
     forgotSending: "Отправляем...",
     forgotBack: "Назад ко входу",
     forgotFailed: "Не удалось отправить запрос. Попробуйте ещё раз.",
+    forgotEmailNotFound: "Аккаунт с таким email не найден",
+    forgotSent: "Ссылка для сброса пароля отправлена на вашу почту. Проверьте входящие и папку «Спам».",
   },
   en: {
     title: "Soulgraph",
@@ -267,11 +269,13 @@ const copy = {
     twoFactorErrorDescription: "Could not verify the code.",
     forgotPassword: "Forgot password?",
     forgotTitle: "Reset password",
-    forgotDescription: "Enter your email. If an account exists, we will send a link for a new password.",
+    forgotDescription: "Enter your email and we will send a password reset link.",
     forgotSubmit: "Send link",
     forgotSending: "Sending...",
     forgotBack: "Back to sign in",
     forgotFailed: "Could not send the request. Try again.",
+    forgotEmailNotFound: "No account found with this email",
+    forgotSent: "Password reset link sent to your email. Please check your inbox and Spam folder.",
   },
 } as const;
 
@@ -302,9 +306,22 @@ export default function AuthPage() {
   const [registerTokenName, setRegisterTokenName] = useState("");
   const [showForgot, setShowForgot] = useState(false);
   const [forgotEmail, setForgotEmail] = useState("");
-  const [forgotMessage, setForgotMessage] = useState("");
-  const [forgotError, setForgotError] = useState("");
+  const [forgotNotice, setForgotNotice] = useState<
+    | { kind: "sent" }
+    | { kind: "notFound" }
+    | { kind: "failed" }
+    | { kind: "server"; message: string }
+    | null
+  >(null);
   const [forgotSubmitting, setForgotSubmitting] = useState(false);
+  const forgotMessage = forgotNotice?.kind === "sent" ? t.forgotSent : "";
+  const forgotError = !forgotNotice || forgotNotice.kind === "sent"
+    ? ""
+    : forgotNotice.kind === "notFound"
+      ? t.forgotEmailNotFound
+      : forgotNotice.kind === "failed"
+        ? t.forgotFailed
+        : forgotNotice.message;
 
   const registerSchema = z
     .object({
@@ -616,26 +633,30 @@ export default function AuthPage() {
               data-testid="forgot-password-form"
               onSubmit={async (event) => {
                 event.preventDefault();
-                setForgotError("");
-                setForgotMessage("");
+                setForgotNotice(null);
                 setForgotSubmitting(true);
                 try {
-                  const response = await apiRequest("POST", "/api/auth/forgot-password", { email: forgotEmail.trim() });
-                  const body = await response.json() as { message?: string };
-                  setForgotMessage(body.message || t.forgotDescription);
+                  await apiRequest("POST", "/api/auth/forgot-password", { email: forgotEmail.trim() });
+                  setForgotNotice({ kind: "sent" });
                 } catch (error: any) {
                   const raw = String(error?.message || "");
                   const jsonStart = raw.indexOf("{");
-                  let message: string = t.forgotFailed;
                   if (jsonStart >= 0) {
                     try {
-                      const parsed = JSON.parse(raw.slice(jsonStart)) as { message?: string };
-                      if (parsed.message) message = parsed.message;
+                      const parsed = JSON.parse(raw.slice(jsonStart)) as { message?: string; code?: string };
+                      if (parsed.code === "EMAIL_NOT_FOUND" || raw.startsWith("404:")) {
+                        setForgotNotice({ kind: "notFound" });
+                      } else if (parsed.message) {
+                        setForgotNotice({ kind: "server", message: parsed.message });
+                      } else {
+                        setForgotNotice({ kind: "failed" });
+                      }
                     } catch {
-                      message = t.forgotFailed;
+                      setForgotNotice(raw.startsWith("404:") ? { kind: "notFound" } : { kind: "failed" });
                     }
+                  } else {
+                    setForgotNotice(raw.startsWith("404:") ? { kind: "notFound" } : { kind: "failed" });
                   }
-                  setForgotError(message);
                 } finally {
                   setForgotSubmitting(false);
                 }
@@ -665,8 +686,7 @@ export default function AuthPage() {
                 className="w-full text-sm text-primary hover:underline"
                 onClick={() => {
                   setShowForgot(false);
-                  setForgotMessage("");
-                  setForgotError("");
+                  setForgotNotice(null);
                   setAuthMode("login");
                 }}
                 data-testid="button-forgot-back"
@@ -803,8 +823,7 @@ export default function AuthPage() {
                     className="text-sm text-[#f7a600] hover:underline"
                     onClick={() => {
                       setForgotEmail(registerEmail);
-                      setForgotMessage("");
-                      setForgotError("");
+                      setForgotNotice(null);
                       setShowForgot(true);
                     }}
                     data-testid="button-forgot-password-register"
@@ -877,8 +896,7 @@ export default function AuthPage() {
                         className="text-sm text-[#f7a600] hover:underline"
                         onClick={() => {
                           setForgotEmail(loginForm.getValues("email") || "");
-                          setForgotMessage("");
-                          setForgotError("");
+                          setForgotNotice(null);
                           setShowForgot(true);
                         }}
                         data-testid="button-forgot-password"

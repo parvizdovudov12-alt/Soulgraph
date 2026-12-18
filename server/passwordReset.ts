@@ -7,7 +7,9 @@ import { createMailer, type PasswordResetMailer } from "./mailer";
 
 export const PASSWORD_RESET_TTL_MS = 45 * 60 * 1000;
 export const PASSWORD_RESET_REQUEST_MESSAGE =
-  "Если аккаунт с этим email есть, мы отправили ссылку для сброса пароля. Проверьте почту.";
+  "Ссылка для сброса пароля отправлена на вашу почту. Проверьте входящие и папку «Спам».";
+export const PASSWORD_RESET_EMAIL_NOT_FOUND_MESSAGE = "Аккаунт с таким email не найден";
+export const PASSWORD_RESET_EMAIL_NOT_FOUND_CODE = "EMAIL_NOT_FOUND";
 export const PASSWORD_RESET_RATE_LIMIT_MESSAGE = "Слишком много запросов. Попробуйте позже.";
 export const PASSWORD_RESET_INVALID_MESSAGE = "Ссылка недействительна или устарела. Запросите сброс пароля ещё раз.";
 export const PASSWORD_RESET_SUCCESS_MESSAGE = "Пароль обновлён. Войдите с новым паролем.";
@@ -111,31 +113,39 @@ export async function requestPasswordReset(deps: PasswordResetDeps, req: Request
 
   try {
     const user = await deps.storage.findUserByEmail(email);
-    if (user?.email) {
-      const token = randomBytes(32).toString("base64url");
-      const tokenHash = hashPasswordResetToken(token);
-      await deps.storage.createPasswordResetToken(user.id, tokenHash, new Date(now + deps.ttlMs));
-      const baseUrl = deps.resolveAppBaseUrl(req);
-      if (!baseUrl) {
-        console.warn("Password reset link was not sent because the public app URL is missing.");
-      } else {
-        const resetUrl = `${baseUrl}/reset-password?token=${encodeURIComponent(token)}`;
-        try {
-          await deps.mailer.sendPasswordReset(user.email, resetUrl);
-        } catch (error) {
-          console.warn("Password reset email could not be delivered. The request will still succeed.");
-          logDevLink(deps.isProduction, resetUrl);
-          if (process.env.NODE_ENV !== "test") {
-            console.warn(error instanceof Error ? error.message : error);
-          }
+    if (!user?.email) {
+      res.status(404).json({
+        message: PASSWORD_RESET_EMAIL_NOT_FOUND_MESSAGE,
+        code: PASSWORD_RESET_EMAIL_NOT_FOUND_CODE,
+      });
+      return;
+    }
+
+    const token = randomBytes(32).toString("base64url");
+    const tokenHash = hashPasswordResetToken(token);
+    await deps.storage.createPasswordResetToken(user.id, tokenHash, new Date(now + deps.ttlMs));
+    const baseUrl = deps.resolveAppBaseUrl(req);
+    if (!baseUrl) {
+      console.warn("Password reset link was not sent because the public app URL is missing.");
+    } else {
+      const resetUrl = `${baseUrl}/reset-password?token=${encodeURIComponent(token)}`;
+      try {
+        await deps.mailer.sendPasswordReset(user.email, resetUrl);
+      } catch (error) {
+        console.warn("Password reset email could not be delivered. The request will still succeed.");
+        logDevLink(deps.isProduction, resetUrl);
+        if (process.env.NODE_ENV !== "test") {
+          console.warn(error instanceof Error ? error.message : error);
         }
       }
     }
   } catch (error) {
-    console.warn("Password reset request failed internally. Returning the generic response.");
+    console.warn("Password reset request failed internally.");
     if (process.env.NODE_ENV !== "production") {
       console.warn(error instanceof Error ? error.message : error);
     }
+    res.status(500).json({ message: "Не удалось отправить запрос. Попробуйте ещё раз." });
+    return;
   }
 
   res.json({ message: PASSWORD_RESET_REQUEST_MESSAGE });
