@@ -18,11 +18,11 @@ import {
 } from "lightweight-charts";
 import { Expand, Minus, Plus } from "lucide-react";
 import NewsPopup from "./NewsPopup";
-import { formatMoscowTime, formatPeriodLabel, type Timeframe } from "@/lib/dateUtils";
+import { formatPeriodLabel, type Timeframe } from "@/lib/dateUtils";
 import { useLanguage } from "@/lib/i18n";
 import { buildLifeCandles, candleChange, type ChartEvent, type LifeCandle } from "@shared/chartCandles";
 import { bollingerSeries, emaSeries, kdjSeries, lastNumber, macdSeries, parabolicSar, smaSeries } from "@shared/chartIndicators";
-import { timeframeButtonLabel, timeframeButtonTitle } from "@shared/chartTime";
+import { formatAxisLabel, timeframeButtonLabel, timeframeButtonTitle } from "@shared/chartTime";
 
 export interface StateData {
   time: Time;
@@ -93,7 +93,26 @@ type BottomStudy = "mavol" | "macd" | "kdj";
 
 const MA_COLORS = { ma7: "#f0b90b", ma14: "#b388ff", ma28: "#5b8def" } as const;
 
-const TIMEFRAMES: Timeframe[] = ["1m", "1D", "1W", "1M", "3M", "1Y", "ALL"];
+const TIMEFRAMES: Timeframe[] = ["1m", "1D", "1W", "1M", "1Y"];
+const BAR_MIN = 3;
+
+function axisLabelChars(timeframe: Timeframe): number {
+  switch (timeframe) {
+    case "1m":
+      return 10;
+    case "1M":
+    case "3M":
+      return 9;
+    case "1Y":
+      return 4;
+    default:
+      return 6;
+  }
+}
+
+function axisLabelWidth(timeframe: Timeframe): number {
+  return Math.ceil((((11 + 4) * 5) / 8) * axisLabelChars(timeframe));
+}
 
 function timeframeTestId(option: Timeframe) {
   return option === "1m" ? "1min" : option.toLowerCase();
@@ -153,6 +172,37 @@ function formatSigned(value: number, digits = 2) {
   return value > 0 ? `+${text}` : text;
 }
 
+function nearestCandleTime(time: Time, candles: LifeCandle[]): number {
+  const unix = asUnix(time);
+  if (candles.length === 0) return unix;
+  let nearest = candles[0].time;
+  let best = Math.abs(nearest - unix);
+  for (const candle of candles) {
+    const delta = Math.abs(candle.time - unix);
+    if (delta < best) {
+      nearest = candle.time;
+      best = delta;
+    }
+  }
+  return nearest;
+}
+
+function showCandlesProportionally(chart: IChartApi, _count: number, _width: number, timeframe: Timeframe) {
+  const spacing = Math.min(150, Math.max(BAR_MIN, axisLabelWidth(timeframe)));
+  chart.timeScale().applyOptions({
+    barSpacing: spacing,
+    minBarSpacing: BAR_MIN,
+    maxBarSpacing: 150,
+    rightOffset: 0.8,
+    tickMarkMaxCharacterLength: axisLabelChars(timeframe),
+  });
+  try {
+    chart.timeScale().scrollToPosition(0.8, false);
+  } catch {
+    chart.timeScale().fitContent();
+  }
+}
+
 export default function LifeChart({
   data,
   visibleStates,
@@ -160,7 +210,7 @@ export default function LifeChart({
   news,
   chartType = "candlestick",
   tokenName,
-  timeframe = "ALL",
+  timeframe = "1D",
   onTimeframeChange,
   onDeleteEvent,
   onDeleteAllDayEvents,
@@ -376,13 +426,14 @@ export default function LifeChart({
       },
       timeScale: {
         borderColor: "rgba(255,255,255,0.06)",
-        timeVisible: timeframe === "1m" || timeframe === "1D" || timeframe === "1W",
+        timeVisible: timeframe === "1m",
         secondsVisible: false,
-        tickMarkFormatter: timeframe === "1m" ? (time: Time) => formatMoscowTime(asUnix(time)) : undefined,
-        rightOffset: 3,
-        barSpacing: 8,
-        minBarSpacing: 2,
-        maxBarSpacing: 14,
+        tickMarkFormatter: (time: Time) => formatAxisLabel(nearestCandleTime(time, candlesRef.current), timeframe, language),
+        rightOffset: 1,
+        barSpacing: axisLabelWidth(timeframe),
+        minBarSpacing: BAR_MIN,
+        maxBarSpacing: axisLabelWidth(timeframe),
+        tickMarkMaxCharacterLength: axisLabelChars(timeframe),
         shiftVisibleRangeOnNewBar: true,
       },
       rightPriceScale: {
@@ -390,7 +441,8 @@ export default function LifeChart({
         scaleMargins: { top: 0.08, bottom: 0.26 },
       },
       localization: {
-        timeFormatter: (timestamp: number) => formatPeriodLabel(timestamp, timeframe, language),
+        locale: language === "ru" ? "ru-RU" : "en-US",
+        timeFormatter: (time: Time) => formatPeriodLabel(nearestCandleTime(time, candlesRef.current), timeframe, language),
       },
       handleScroll: {
         mouseWheel: true,
@@ -646,17 +698,15 @@ export default function LifeChart({
     }
 
     const chartWidth = chartContainerRef.current?.clientWidth ?? 360;
-    const spacingCap = timeframe === "1m" ? 7 : 14;
-    const fittedSpacing = Math.min(spacingCap, Math.max(timeframe === "1m" ? 2 : 3, (chartWidth - 72) / Math.max(candles.length, 1)));
-    chart.timeScale().applyOptions({ barSpacing: fittedSpacing, rightOffset: 2 });
     if (built.emptyReason === "no-events") {
       mainSeries.priceScale().applyOptions({ autoScale: false });
       mainSeries.priceScale().setVisibleRange({ from: -20, to: 20 });
-      chart.timeScale().fitContent();
+      showCandlesProportionally(chart, candles.length, chartWidth, timeframe);
     } else if (!preserveRangeRef.current || !logicalRange) {
       mainSeries.priceScale().applyOptions({ autoScale: true });
-      chart.timeScale().fitContent();
+      showCandlesProportionally(chart, candles.length, chartWidth, timeframe);
     } else if (atEnd) {
+      chart.timeScale().applyOptions({ minBarSpacing: BAR_MIN, maxBarSpacing: axisLabelWidth(timeframe) });
       chart.timeScale().scrollToRealTime();
     } else {
       chart.timeScale().setVisibleLogicalRange(logicalRange);
@@ -751,7 +801,7 @@ export default function LifeChart({
       {presentation === "bybit" ? (
         <>
           <div className="flex shrink-0 items-center gap-2 px-3 py-1 text-[12px] text-[#848e9c]">
-            <span className="shrink-0">{language === "ru" ? "Срок" : "Range"}</span>
+            <span className="shrink-0">{language === "ru" ? "Группа" : "Group"}</span>
             <div className="flex min-w-0 gap-3 overflow-x-auto">
               {TIMEFRAMES.map((option) => (
                 <button
@@ -773,6 +823,13 @@ export default function LifeChart({
             </div>
           </div>
           <div className="flex shrink-0 gap-3 overflow-x-auto px-3 pb-1 font-mono text-[11px]" data-testid="chart-ma-legend">
+            <span className="shrink-0 text-[#eaecef]" data-testid="chart-candle-time">
+              {activeCandle ? formatPeriodLabel(activeCandle.time, timeframe, language) : "—"}
+            </span>
+            <span className="shrink-0 text-[#848e9c]">{copy.open} <span className="text-[#eaecef]">{(activeCandle?.open ?? 0).toFixed(2)}</span></span>
+            <span className="shrink-0 text-[#848e9c]">{copy.high} <span className="text-[#20b26c]">{(activeCandle?.high ?? 0).toFixed(2)}</span></span>
+            <span className="shrink-0 text-[#848e9c]">{copy.low} <span className="text-[#ef454a]">{(activeCandle?.low ?? 0).toFixed(2)}</span></span>
+            <span className="shrink-0 text-[#848e9c]">{copy.close} <span className={changeUp ? "text-[#20b26c]" : "text-[#ef454a]"}>{(activeCandle?.close ?? 0).toFixed(2)}</span></span>
             <span className="text-[#f0b90b]">MA7: {formatStudy(studyReadout.ma7)}</span>
             <span className="text-[#b388ff]">MA14: {formatStudy(studyReadout.ma14)}</span>
             <span className="text-[#5b8def]">MA28: {formatStudy(studyReadout.ma28)}</span>
@@ -851,11 +908,14 @@ export default function LifeChart({
           </>
         ) : null}
 
-        <div className="pointer-events-none absolute left-2 right-16 top-2 z-20 sm:left-3 sm:right-24" data-testid="chart-ohlc">
+        <div className="pointer-events-none absolute left-2 right-16 top-2 z-20 sm:left-3 sm:right-24">
           {presentation === "classic" ? (
-          <div className="font-mono text-[11px] leading-5 text-[#848e9c] sm:text-xs">
+          <div className="font-mono text-[11px] leading-5 text-[#848e9c] sm:text-xs" data-testid="chart-ohlc">
             <span className="mr-2 font-sans text-[13px] font-semibold text-white">{tokenName}</span>
             <span className="mr-2 text-[#aeb4bf]">{timeframeButtonLabel(timeframe, language)}</span>
+            <span className="mr-2 text-[#eaecef]" data-testid="chart-candle-time">
+              {activeCandle ? formatPeriodLabel(activeCandle.time, timeframe, language) : "—"}
+            </span>
             <span>{copy.open}</span> <span className="text-[#eaecef]">{(activeCandle?.open ?? 0).toFixed(2)}</span>
             <span className="ml-2">{copy.high}</span> <span className="text-[#20b26c]">{(activeCandle?.high ?? 0).toFixed(2)}</span>
             <span className="ml-2">{copy.low}</span> <span className="text-[#ef454a]">{(activeCandle?.low ?? 0).toFixed(2)}</span>
