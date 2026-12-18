@@ -102,9 +102,9 @@ export default function ControlPanel({
   );
 
   return (
-    <aside className="w-full border-t border-border bg-card p-3 md:p-4 lg:flex lg:h-full lg:min-h-0 lg:flex-col lg:overflow-hidden lg:border-l lg:border-t-0 lg:p-2">
-      <div className="flex flex-col gap-4 lg:min-h-0 lg:flex-1 lg:gap-2 lg:overflow-y-auto">
-        {leading ? <div className="hidden flex-col gap-4 lg:flex lg:shrink-0 lg:gap-2">{leading}</div> : null}
+    <aside className="w-full border-t border-border bg-card p-3 md:p-4 lg:flex lg:h-full lg:min-h-0 lg:flex-col lg:overflow-hidden lg:border-l lg:border-t-0 lg:p-2.5">
+      <div className="flex flex-col gap-4 lg:min-h-0 lg:flex-1 lg:gap-2.5 lg:overflow-y-auto">
+        {leading ? <div className="hidden flex-col gap-4 lg:flex lg:shrink-0 lg:gap-2.5">{leading}</div> : null}
         <section className="overflow-hidden rounded-lg border border-white/10 bg-[#0b0e11] lg:shrink-0" data-testid="cabinet-card">
           <div className="px-3 py-2 lg:px-2.5 lg:py-1.5">
             {isAuthenticated ? (
