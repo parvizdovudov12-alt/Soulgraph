@@ -911,7 +911,7 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
         </div>
       </header>
 
-      <div className={`grid min-h-0 flex-1 grid-cols-1 gap-0 lg:overflow-hidden ${chartFocus ? "" : "lg:grid-cols-[minmax(0,1fr)_20.5rem]"}`}>
+      <div className={`grid min-h-0 flex-1 grid-cols-1 gap-0 lg:overflow-hidden ${chartFocus ? "" : "lg:grid-cols-[minmax(0,1fr)_22.5rem] xl:grid-cols-[minmax(0,1fr)_24.5rem]"}`}>
         <ExchangeScreen
           tokenName={tokenName}
           data={stateData}
@@ -982,7 +982,7 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
             <>
               <section className="min-w-0" data-testid="human-state-balance-desktop">
                 <HumanStateModel
-                  figureClassName="h-[164px] w-full"
+                  figureClassName="h-[214px] w-full xl:h-[242px]"
                   mental={currentValues.mental > 0 ? "good" : "bad"}
                   spiritual={currentValues.moral > 0 ? "good" : "bad"}
                   financial={currentValues.financial > 0 ? "good" : "bad"}

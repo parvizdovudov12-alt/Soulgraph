@@ -529,7 +529,7 @@ export function PortfolioSection({ isAuthenticated }: { isAuthenticated: boolean
   }, [allPortfolioMovements]);
 
   return (
-    <section className="rounded-lg border border-cyan-400/20 bg-[#050709] p-3 shadow-[0_0_0_1px_rgba(34,211,238,0.04),0_14px_36px_rgba(0,0,0,0.28)] lg:p-2" data-testid="portfolio-section">
+    <section className="rounded-lg border border-cyan-400/20 bg-[#050709] p-3 shadow-[0_0_0_1px_rgba(34,211,238,0.04),0_14px_36px_rgba(0,0,0,0.28)] lg:p-2.5" data-testid="portfolio-section">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-cyan-200/70 lg:text-[10px] lg:tracking-[0.16em]">{t.title}</p>
