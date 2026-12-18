@@ -69,7 +69,7 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
   const [visibleStates, setVisibleStates] = useState({ mental: false, physical: false, moral: false, financial: false });
   const [newsModalOpen, setNewsModalOpen] = useState(false);
   const [newsModalType, setNewsModalType] = useState<"positive" | "negative">("positive");
-  const [timeframe, setTimeframe] = useState<Timeframe>("3M");
+  const [timeframe, setTimeframe] = useState<Timeframe>("1D");
   const [aiGoalAnalysis, setAiGoalAnalysis] = useState<AiGoalAnalysisResult | null>(null);
   const [aiGoalAnalysisError, setAiGoalAnalysisError] = useState<string | null>(null);
   const [draftTask, setDraftTask] = useState("");

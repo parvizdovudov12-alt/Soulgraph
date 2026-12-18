@@ -166,8 +166,8 @@ function createCandleFromGroup(
   };
 }
 
-export function formatPeriodLabel(unixSeconds: number, timeframe: Timeframe, _language: "ru" | "en" = "ru"): string {
-  return formatChartPeriodLabel(unixSeconds, timeframe);
+export function formatPeriodLabel(unixSeconds: number, timeframe: Timeframe, language: "ru" | "en" = "ru"): string {
+  return formatChartPeriodLabel(unixSeconds, timeframe, language);
 }
 
 export function getPeriodKey(unixSeconds: number, timeframe: Timeframe): number {
