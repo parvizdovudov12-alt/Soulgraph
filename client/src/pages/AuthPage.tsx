@@ -201,11 +201,13 @@ const copy = {
     twoFactorErrorDescription: r("%D0%9D%D0%B5%20%D1%83%D0%B4%D0%B0%D0%BB%D0%BE%D1%81%D1%8C%20%D0%BF%D0%BE%D0%B4%D1%82%D0%B2%D0%B5%D1%80%D0%B4%D0%B8%D1%82%D1%8C%20%D0%BA%D0%BE%D0%B4."),
     forgotPassword: "Забыли пароль?",
     forgotTitle: "Сброс пароля",
-    forgotDescription: "Введите email. Если аккаунт есть, мы отправим ссылку для нового пароля.",
+    forgotDescription: "Введите email, и мы отправим ссылку для сброса пароля.",
     forgotSubmit: "Отправить ссылку",
     forgotSending: "Отправляем...",
     forgotBack: "Назад ко входу",
     forgotFailed: "Не удалось отправить запрос. Попробуйте ещё раз.",
+    forgotEmailNotFound: "Аккаунт с таким email не найден",
+    forgotSent: "Ссылка для сброса пароля отправлена на вашу почту. Проверьте входящие и папку «Спам».",
   },
   en: {
     title: "Soulgraph",
@@ -267,11 +269,13 @@ const copy = {
     twoFactorErrorDescription: "Could not verify the code.",
     forgotPassword: "Forgot password?",
     forgotTitle: "Reset password",
-    forgotDescription: "Enter your email. If an account exists, we will send a link for a new password.",
+    forgotDescription: "Enter your email and we will send a password reset link.",
     forgotSubmit: "Send link",
     forgotSending: "Sending...",
     forgotBack: "Back to sign in",
     forgotFailed: "Could not send the request. Try again.",
+    forgotEmailNotFound: "No account found with this email",
+    forgotSent: "Password reset link sent to your email. Please check your inbox and Spam folder.",
   },
 } as const;
 
@@ -620,20 +624,25 @@ export default function AuthPage() {
                 setForgotMessage("");
                 setForgotSubmitting(true);
                 try {
-                  const response = await apiRequest("POST", "/api/auth/forgot-password", { email: forgotEmail.trim() });
-                  const body = await response.json() as { message?: string };
-                  setForgotMessage(body.message || t.forgotDescription);
+                  await apiRequest("POST", "/api/auth/forgot-password", { email: forgotEmail.trim() });
+                  setForgotMessage(t.forgotSent);
                 } catch (error: any) {
                   const raw = String(error?.message || "");
                   const jsonStart = raw.indexOf("{");
                   let message: string = t.forgotFailed;
                   if (jsonStart >= 0) {
                     try {
-                      const parsed = JSON.parse(raw.slice(jsonStart)) as { message?: string };
-                      if (parsed.message) message = parsed.message;
+                      const parsed = JSON.parse(raw.slice(jsonStart)) as { message?: string; code?: string };
+                      if (parsed.code === "EMAIL_NOT_FOUND" || raw.startsWith("404:")) {
+                        message = t.forgotEmailNotFound;
+                      } else if (parsed.message) {
+                        message = parsed.message;
+                      }
                     } catch {
-                      message = t.forgotFailed;
+                      message = raw.startsWith("404:") ? t.forgotEmailNotFound : t.forgotFailed;
                     }
+                  } else if (raw.startsWith("404:")) {
+                    message = t.forgotEmailNotFound;
                   }
                   setForgotError(message);
                 } finally {
