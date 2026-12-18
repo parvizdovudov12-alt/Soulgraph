@@ -306,9 +306,22 @@ export default function AuthPage() {
   const [registerTokenName, setRegisterTokenName] = useState("");
   const [showForgot, setShowForgot] = useState(false);
   const [forgotEmail, setForgotEmail] = useState("");
-  const [forgotMessage, setForgotMessage] = useState("");
-  const [forgotError, setForgotError] = useState("");
+  const [forgotNotice, setForgotNotice] = useState<
+    | { kind: "sent" }
+    | { kind: "notFound" }
+    | { kind: "failed" }
+    | { kind: "server"; message: string }
+    | null
+  >(null);
   const [forgotSubmitting, setForgotSubmitting] = useState(false);
+  const forgotMessage = forgotNotice?.kind === "sent" ? t.forgotSent : "";
+  const forgotError = !forgotNotice || forgotNotice.kind === "sent"
+    ? ""
+    : forgotNotice.kind === "notFound"
+      ? t.forgotEmailNotFound
+      : forgotNotice.kind === "failed"
+        ? t.forgotFailed
+        : forgotNotice.message;
 
   const registerSchema = z
     .object({
@@ -620,31 +633,30 @@ export default function AuthPage() {
               data-testid="forgot-password-form"
               onSubmit={async (event) => {
                 event.preventDefault();
-                setForgotError("");
-                setForgotMessage("");
+                setForgotNotice(null);
                 setForgotSubmitting(true);
                 try {
                   await apiRequest("POST", "/api/auth/forgot-password", { email: forgotEmail.trim() });
-                  setForgotMessage(t.forgotSent);
+                  setForgotNotice({ kind: "sent" });
                 } catch (error: any) {
                   const raw = String(error?.message || "");
                   const jsonStart = raw.indexOf("{");
-                  let message: string = t.forgotFailed;
                   if (jsonStart >= 0) {
                     try {
                       const parsed = JSON.parse(raw.slice(jsonStart)) as { message?: string; code?: string };
                       if (parsed.code === "EMAIL_NOT_FOUND" || raw.startsWith("404:")) {
-                        message = t.forgotEmailNotFound;
+                        setForgotNotice({ kind: "notFound" });
                       } else if (parsed.message) {
-                        message = parsed.message;
+                        setForgotNotice({ kind: "server", message: parsed.message });
+                      } else {
+                        setForgotNotice({ kind: "failed" });
                       }
                     } catch {
-                      message = raw.startsWith("404:") ? t.forgotEmailNotFound : t.forgotFailed;
+                      setForgotNotice(raw.startsWith("404:") ? { kind: "notFound" } : { kind: "failed" });
                     }
-                  } else if (raw.startsWith("404:")) {
-                    message = t.forgotEmailNotFound;
+                  } else {
+                    setForgotNotice(raw.startsWith("404:") ? { kind: "notFound" } : { kind: "failed" });
                   }
-                  setForgotError(message);
                 } finally {
                   setForgotSubmitting(false);
                 }
@@ -674,8 +686,7 @@ export default function AuthPage() {
                 className="w-full text-sm text-primary hover:underline"
                 onClick={() => {
                   setShowForgot(false);
-                  setForgotMessage("");
-                  setForgotError("");
+                  setForgotNotice(null);
                   setAuthMode("login");
                 }}
                 data-testid="button-forgot-back"
@@ -812,8 +823,7 @@ export default function AuthPage() {
                     className="text-sm text-[#f7a600] hover:underline"
                     onClick={() => {
                       setForgotEmail(registerEmail);
-                      setForgotMessage("");
-                      setForgotError("");
+                      setForgotNotice(null);
                       setShowForgot(true);
                     }}
                     data-testid="button-forgot-password-register"
@@ -886,8 +896,7 @@ export default function AuthPage() {
                         className="text-sm text-[#f7a600] hover:underline"
                         onClick={() => {
                           setForgotEmail(loginForm.getValues("email") || "");
-                          setForgotMessage("");
-                          setForgotError("");
+                          setForgotNotice(null);
                           setShowForgot(true);
                         }}
                         data-testid="button-forgot-password"
