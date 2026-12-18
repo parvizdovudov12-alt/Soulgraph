@@ -1,4 +1,5 @@
-import { ChevronDown, ChevronUp } from "lucide-react";
+import type { ReactNode } from "react";
+import { ChevronDown } from "lucide-react";
 import AvatarUploader from "@/components/AvatarUploader";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -25,6 +26,8 @@ interface ProfileSectionProps {
   onProfileSave: (profile: { displayName: string; bio: string }) => void;
   isSavingProfile: boolean;
   twoFactor: TwoFactorState;
+  headerTrailing?: ReactNode;
+  children?: ReactNode;
 }
 
 export function ProfileSection({
@@ -45,144 +48,149 @@ export function ProfileSection({
   onProfileSave,
   isSavingProfile,
   twoFactor,
+  headerTrailing,
+  children,
 }: ProfileSectionProps) {
+  const name = draftDisplayName.trim() || tokenName || "Soulgraph";
+
   return (
-    <section className="rounded-lg border border-border bg-background/50 p-3">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t.profile}</p>
-          <p className="mt-1 text-xs text-muted-foreground">{t.workspace}</p>
-        </div>
+    <div data-testid="profile-section">
+      <div className="flex items-center gap-2">
+        <AvatarUploader currentAvatarUrl={avatarUrl} tokenName={tokenName || name} iconOnly />
+        <p className="min-w-0 flex-1 truncate text-[13px] font-semibold leading-tight text-white" title={name}>
+          {name}
+        </p>
+        {headerTrailing}
         <button
           type="button"
           onClick={onToggleExpanded}
-          className="rounded-full border border-white/10 bg-white/5 p-1.5 text-muted-foreground transition hover:bg-white/10 hover:text-foreground"
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[#848e9c] transition hover:bg-white/5 hover:text-white"
           data-testid="button-toggle-profile-section"
+          aria-expanded={isExpanded}
           aria-label={isExpanded ? t.collapse : t.expand}
         >
-          {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+          <ChevronDown className={`h-4 w-4 transition-transform duration-200 ${isExpanded ? "rotate-180" : ""}`} />
         </button>
       </div>
-      <div className="mt-3">
-        <AvatarUploader currentAvatarUrl={avatarUrl} tokenName={tokenName} compact title={tokenName || "Soulgraph"} />
-      </div>
+      {children}
       {isExpanded ? (
-        <>
+        <div className="mt-2 border-t border-white/10 pt-2">
           {!isEditing ? (
-            <div className="mt-3 space-y-1.5">
+            <div className="space-y-1.5">
               <div>
-                <p className="text-[11px] uppercase tracking-[0.16em] text-muted-foreground">{t.displayName}</p>
-                <p className="mt-0.5 text-sm font-medium text-foreground">{draftDisplayName.trim() || tokenName || "-"}</p>
+                <p className="text-[10px] uppercase tracking-[0.14em] text-[#848e9c]">{t.displayName}</p>
+                <p className="mt-0.5 truncate text-[13px] font-medium text-white">{draftDisplayName.trim() || tokenName || "-"}</p>
               </div>
               <div>
-                <p className="text-[11px] uppercase tracking-[0.16em] text-muted-foreground">{t.about}</p>
-                <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">{draftBio.trim() || "-"}</p>
+                <p className="text-[10px] uppercase tracking-[0.14em] text-[#848e9c]">{t.about}</p>
+                <p className="mt-0.5 line-clamp-2 text-[12px] leading-snug text-[#848e9c]">{draftBio.trim() || "-"}</p>
               </div>
-              <Button type="button" variant="outline" size="sm" onClick={onEdit}>
+              <Button type="button" variant="outline" size="sm" onClick={onEdit} className="h-7 border-white/10 bg-transparent text-[12px] text-[#eaecef]">
                 {t.editProfile}
               </Button>
             </div>
           ) : (
-            <div className="mt-4 space-y-3">
-              <div className="space-y-2">
-                <p className="text-[11px] uppercase tracking-[0.16em] text-muted-foreground">{t.displayName}</p>
+            <div className="space-y-2">
+              <div className="space-y-1">
+                <p className="text-[10px] uppercase tracking-[0.14em] text-[#848e9c]">{t.displayName}</p>
                 <input
                   value={draftDisplayName}
                   onChange={(event) => setDraftDisplayName(event.target.value)}
                   placeholder={t.displayNamePlaceholder}
-                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none transition focus:border-primary"
+                  className="w-full rounded-md border border-white/10 bg-black/40 px-2.5 py-1.5 text-[13px] text-white outline-none transition focus:border-[#f0b90b]"
                   data-testid="input-profile-display-name"
                 />
               </div>
-              <div className="space-y-2">
-                <p className="text-[11px] uppercase tracking-[0.16em] text-muted-foreground">{t.bio}</p>
+              <div className="space-y-1">
+                <p className="text-[10px] uppercase tracking-[0.14em] text-[#848e9c]">{t.bio}</p>
                 <Textarea
                   value={draftBio}
                   onChange={(event) => setDraftBio(event.target.value)}
                   placeholder={t.bioPlaceholder}
-                  className="min-h-[96px]"
+                  className="min-h-[72px] border-white/10 bg-black/40 text-[13px]"
                   data-testid="textarea-profile-bio"
                 />
               </div>
-              <div className="flex flex-wrap gap-2">
-                <Button
+              <div className="flex flex-wrap gap-1.5">
+                <button
                   type="button"
                   onClick={() => {
                     onProfileSave({ displayName: draftDisplayName.trim(), bio: draftBio.trim() });
                     onCancelEdit();
                   }}
                   disabled={isSavingProfile}
+                  className="h-7 rounded-md bg-[#f0b90b] px-3 text-[12px] font-semibold text-black disabled:opacity-50"
                   data-testid="button-save-profile"
                 >
                   {isSavingProfile ? t.saving : t.save}
-                </Button>
-                <Button
+                </button>
+                <button
                   type="button"
-                  variant="outline"
                   onClick={() => {
                     setDraftDisplayName(profileDisplayName ?? "");
                     setDraftBio(profileBio ?? "");
                     onCancelEdit();
                   }}
+                  className="h-7 rounded-md border border-white/10 px-3 text-[12px] text-[#eaecef]"
                   data-testid="button-cancel-profile"
                 >
                   {t.cancel}
-                </Button>
+                </button>
               </div>
             </div>
           )}
           <TwoFactorPanel t={t} twoFactor={twoFactor} />
-        </>
+        </div>
       ) : null}
-    </section>
+    </div>
   );
 }
 
 function TwoFactorPanel({ t, twoFactor }: { t: ControlPanelText; twoFactor: ProfileSectionProps["twoFactor"] }) {
   return (
-    <div className="mt-4 rounded-lg border border-border bg-background/40 p-3">
+    <div className="mt-2 rounded-md border border-white/10 bg-white/[0.03] p-2.5">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <p className="text-[11px] uppercase tracking-[0.16em] text-muted-foreground">{t.security}</p>
-          <p className="mt-1 text-sm font-medium text-foreground">{t.twoFactor}</p>
+          <p className="text-[10px] uppercase tracking-[0.14em] text-[#848e9c]">{t.security}</p>
+          <p className="mt-0.5 text-[13px] font-medium text-white">{t.twoFactor}</p>
         </div>
-        <span className={`rounded-full px-2.5 py-1 text-xs ${twoFactor.currentTwoFactorEnabled ? "border border-[#36C98B]/30 bg-[#36C98B]/10 text-[#8ef0bb]" : "border border-[#8F2334]/30 bg-[#8F2334]/10 text-[#f1a7b3]"}`}>
+        <span className={`rounded-full px-2 py-0.5 text-[11px] ${twoFactor.currentTwoFactorEnabled ? "bg-[#13281f] text-[#20b26c]" : "bg-[#2a1518] text-[#f6465d]"}`}>
           {twoFactor.currentTwoFactorEnabled ? t.twoFactorOn : t.twoFactorOff}
         </span>
       </div>
 
       {!twoFactor.currentTwoFactorEnabled ? (
-        <div className="mt-3 space-y-3">
-          <p className="text-xs leading-relaxed text-muted-foreground">{t.twoFactorSetupHint}</p>
+        <div className="mt-2 space-y-2">
+          <p className="text-[11px] leading-snug text-[#848e9c]">{t.twoFactorSetupHint}</p>
           {!twoFactor.twoFactorSetup ? (
-            <Button type="button" size="sm" variant="outline" onClick={twoFactor.handleStartTwoFactorSetup} disabled={twoFactor.isLoadingTwoFactor}>
+            <Button type="button" size="sm" variant="outline" onClick={twoFactor.handleStartTwoFactorSetup} disabled={twoFactor.isLoadingTwoFactor} className="h-7 border-white/10 bg-transparent text-[12px]">
               {t.twoFactorSetupStart}
             </Button>
           ) : (
-            <div className="space-y-3">
-              <div className="overflow-hidden rounded-lg border border-border bg-white p-2">
+            <div className="space-y-2">
+              <div className="overflow-hidden rounded-md border border-white/10 bg-white p-2">
                 <img src={twoFactor.twoFactorSetup.qrCodeDataUrl} alt="2FA QR" className="mx-auto h-36 w-36 rounded-md" />
               </div>
-              <div className="rounded-md border border-border bg-background px-3 py-2">
-                <p className="text-[11px] uppercase tracking-[0.16em] text-muted-foreground">{t.twoFactorSecret}</p>
-                <p className="mt-1 break-all font-mono text-xs text-foreground">{twoFactor.twoFactorSetup.secret}</p>
+              <div className="rounded-md border border-white/10 bg-black/40 px-2.5 py-1.5">
+                <p className="text-[10px] uppercase tracking-[0.14em] text-[#848e9c]">{t.twoFactorSecret}</p>
+                <p className="mt-1 break-all font-mono text-[11px] text-white">{twoFactor.twoFactorSetup.secret}</p>
               </div>
-              <div className="space-y-2">
-                <p className="text-[11px] uppercase tracking-[0.16em] text-muted-foreground">{t.twoFactorCodeLabel}</p>
+              <div className="space-y-1">
+                <p className="text-[10px] uppercase tracking-[0.14em] text-[#848e9c]">{t.twoFactorCodeLabel}</p>
                 <input
                   value={twoFactor.twoFactorCode}
                   onChange={(event) => twoFactor.setTwoFactorCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
                   inputMode="numeric"
                   autoComplete="one-time-code"
                   placeholder={t.twoFactorCodePlaceholder}
-                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none transition focus:border-primary"
+                  className="w-full rounded-md border border-white/10 bg-black/40 px-2.5 py-1.5 text-[13px] text-white outline-none transition focus:border-[#f0b90b]"
                 />
               </div>
-              <div className="flex flex-wrap gap-2">
-                <Button type="button" size="sm" onClick={twoFactor.handleEnableTwoFactor} disabled={twoFactor.isLoadingTwoFactor || twoFactor.twoFactorCode.length !== 6}>
+              <div className="flex flex-wrap gap-1.5">
+                <Button type="button" size="sm" onClick={twoFactor.handleEnableTwoFactor} disabled={twoFactor.isLoadingTwoFactor || twoFactor.twoFactorCode.length !== 6} className="h-7 bg-[#f0b90b] text-[12px] text-black hover:bg-[#f8d12f]">
                   {t.twoFactorEnable}
                 </Button>
-                <Button type="button" size="sm" variant="outline" onClick={twoFactor.cancelTwoFactorSetup} disabled={twoFactor.isLoadingTwoFactor}>
+                <Button type="button" size="sm" variant="outline" onClick={twoFactor.cancelTwoFactorSetup} disabled={twoFactor.isLoadingTwoFactor} className="h-7 border-white/10 bg-transparent text-[12px]">
                   {t.cancel}
                 </Button>
               </div>
@@ -190,19 +198,19 @@ function TwoFactorPanel({ t, twoFactor }: { t: ControlPanelText; twoFactor: Prof
           )}
         </div>
       ) : (
-        <div className="mt-3 space-y-3">
-          <div className="space-y-2">
-            <p className="text-[11px] uppercase tracking-[0.16em] text-muted-foreground">{t.twoFactorCodeLabel}</p>
+        <div className="mt-2 space-y-2">
+          <div className="space-y-1">
+            <p className="text-[10px] uppercase tracking-[0.14em] text-[#848e9c]">{t.twoFactorCodeLabel}</p>
             <input
               value={twoFactor.twoFactorDisableCode}
               onChange={(event) => twoFactor.setTwoFactorDisableCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
               inputMode="numeric"
               autoComplete="one-time-code"
               placeholder={t.twoFactorCodePlaceholder}
-              className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none transition focus:border-primary"
+              className="w-full rounded-md border border-white/10 bg-black/40 px-2.5 py-1.5 text-[13px] text-white outline-none transition focus:border-[#f0b90b]"
             />
           </div>
-          <Button type="button" size="sm" variant="outline" onClick={twoFactor.handleDisableTwoFactor} disabled={twoFactor.isLoadingTwoFactor || twoFactor.twoFactorDisableCode.length !== 6}>
+          <Button type="button" size="sm" variant="outline" onClick={twoFactor.handleDisableTwoFactor} disabled={twoFactor.isLoadingTwoFactor || twoFactor.twoFactorDisableCode.length !== 6} className="h-7 border-white/10 bg-transparent text-[12px]">
             {t.twoFactorDisable}
           </Button>
         </div>
