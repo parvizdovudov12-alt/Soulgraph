@@ -883,35 +883,35 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
   return (
     <div className="min-h-screen w-full overflow-x-hidden bg-background text-foreground lg:h-screen lg:overflow-hidden">
       <div className="flex min-h-screen flex-col lg:h-full lg:min-h-0">
-      <header className={`${chartFocus ? "hidden" : "hidden lg:flex"} shrink-0 border-b border-border px-3 py-3 md:px-6 lg:h-16 lg:py-0`}>
-        <div className="flex flex-wrap items-center justify-between gap-3 lg:h-full">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-xl border border-border bg-white shadow-sm">
+      <header className={`${chartFocus ? "hidden" : "hidden lg:flex"} h-10 shrink-0 items-center border-b border-border px-3`}>
+        <div className="flex h-full w-full items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-white">
             <img src="/assets/soulgraph-logo-192.png" alt="Soulgraph" className="h-full w-full object-cover" />
           </div>
-          <div>
-            <h1 className="text-lg font-semibold tracking-tight md:text-xl">Soulgraph</h1>
-            <p className="hidden text-xs text-muted-foreground sm:block">{t.subtitle}</p>
+          <div className="flex min-w-0 items-baseline gap-2">
+            <h1 className="shrink-0 text-sm font-semibold leading-none tracking-tight">Soulgraph</h1>
+            <p className="truncate text-[11px] leading-none text-muted-foreground">{t.subtitle}</p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-end gap-2 md:gap-4">
-          <div className="hidden text-sm text-muted-foreground lg:block">
+        <div className="flex shrink-0 items-center gap-1.5">
+          <div className="whitespace-nowrap text-xs text-muted-foreground">
             {new Date().toLocaleDateString(t.dateLocale, { year: "numeric", month: "long", day: "numeric" })}
           </div>
-          <LanguageSwitcher />
+          <LanguageSwitcher compact />
           {onOpenFriends && (
-            <Button size="icon" variant="ghost" onClick={onOpenFriends} data-testid="button-open-friends">
-              <Users className="h-5 w-5" />
+            <Button size="icon" variant="ghost" className="h-7 w-7" onClick={onOpenFriends} data-testid="button-open-friends">
+              <Users className="h-4 w-4" />
               <span className="sr-only">{t.friends}</span>
             </Button>
           )}
-          <ConnectWallet />
+          <ConnectWallet compact />
         </div>
         </div>
       </header>
 
-      <div className={`grid min-h-0 flex-1 grid-cols-1 gap-0 lg:overflow-hidden ${chartFocus ? "" : "lg:grid-cols-[minmax(0,1fr)_24rem] xl:grid-cols-[minmax(0,1fr)_26rem]"}`}>
+      <div className={`grid min-h-0 flex-1 grid-cols-1 gap-0 lg:overflow-hidden ${chartFocus ? "" : "lg:grid-cols-[minmax(0,1fr)_20.5rem]"}`}>
         <ExchangeScreen
           tokenName={tokenName}
           data={stateData}
@@ -982,7 +982,7 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
             <>
               <section className="min-w-0" data-testid="human-state-balance-desktop">
                 <HumanStateModel
-                  figureClassName="h-[280px] w-full"
+                  figureClassName="h-[164px] w-full"
                   mental={currentValues.mental > 0 ? "good" : "bad"}
                   spiritual={currentValues.moral > 0 ? "good" : "bad"}
                   financial={currentValues.financial > 0 ? "good" : "bad"}
@@ -990,21 +990,23 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
                 />
               </section>
               <PortfolioSection isAuthenticated={isAuthenticated} />
-              <ExchangeActionDock
-                className="overflow-hidden rounded-lg border border-white/10 bg-black"
-                testIdSuffix="-desktop"
-                onQuickLog={handleQuickEvent}
-                quickDisabled={createNewsEventMutation.isPending}
-                onPositive={() => {
-                  setNewsModalType("positive");
-                  setNewsModalOpen(true);
-                }}
-                onNegative={() => {
-                  setNewsModalType("negative");
-                  setNewsModalOpen(true);
-                }}
-              />
             </>
+          )}
+          footer={(
+            <ExchangeActionDock
+              className="overflow-hidden rounded-lg border border-white/10 bg-black"
+              testIdSuffix="-desktop"
+              onQuickLog={handleQuickEvent}
+              quickDisabled={createNewsEventMutation.isPending}
+              onPositive={() => {
+                setNewsModalType("positive");
+                setNewsModalOpen(true);
+              }}
+              onNegative={() => {
+                setNewsModalType("negative");
+                setNewsModalOpen(true);
+              }}
+            />
           )}
           totalAssets={totalAssets}
           visibleStates={visibleStates}

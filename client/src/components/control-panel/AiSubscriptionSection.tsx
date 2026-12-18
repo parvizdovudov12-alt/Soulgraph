@@ -139,7 +139,7 @@ export function AiSubscriptionSection({
           type="button"
           onClick={() => setOpen((current) => !current)}
           aria-expanded={open}
-          className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left"
+          className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left lg:px-2.5 lg:py-1.5"
           data-testid="button-toggle-ai-analysis"
         >
           <span className="text-[13px] font-medium leading-tight text-white">{aiTitle}</span>

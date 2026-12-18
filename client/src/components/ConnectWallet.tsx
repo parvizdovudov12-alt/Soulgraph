@@ -54,7 +54,7 @@ declare global {
   }
 }
 
-export default function ConnectWallet() {
+export default function ConnectWallet({ compact = false }: { compact?: boolean }) {
   const { user, isAuthenticated, logout } = useAuth();
   const { toast } = useToast();
   const { language } = useLanguage();
@@ -139,24 +139,30 @@ export default function ConnectWallet() {
     }
 
     return (
-      <div className="flex items-center gap-2">
-        <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-card border border-border">
-          <Wallet className="w-4 h-4 text-primary" />
-          <span className="text-sm font-mono text-foreground" data-testid="text-user-display">
+      <div className={`flex items-center ${compact ? "gap-1" : "gap-2"}`}>
+        <div className={`flex items-center rounded-lg border border-border bg-card ${compact ? "gap-1 px-2 py-0.5" : "gap-2 px-3 py-1.5"}`}>
+          <Wallet className={compact ? "h-3.5 w-3.5 text-primary" : "h-4 w-4 text-primary"} />
+          <span className={`font-mono text-foreground ${compact ? "max-w-[9rem] truncate text-xs" : "text-sm"}`} data-testid="text-user-display">
             {displayText}
           </span>
         </div>
-        <Button size="sm" variant="ghost" onClick={handleLogout} data-testid="button-logout">
-          <LogOut className="w-4 h-4" />
+        <Button size="sm" variant="ghost" className={compact ? "h-7 w-7 px-0" : undefined} onClick={handleLogout} data-testid="button-logout">
+          <LogOut className="h-4 w-4" />
         </Button>
       </div>
     );
   }
 
   return (
-    <Button onClick={connectWallet} disabled={isConnecting} data-testid="button-connect-wallet">
-      <Wallet className="w-4 h-4 mr-2" />
-      {isConnecting ? t.connecting : t.connectWallet}
+    <Button
+      size={compact ? "sm" : "default"}
+      className={compact ? "h-7 px-2 text-xs" : undefined}
+      onClick={connectWallet}
+      disabled={isConnecting}
+      data-testid="button-connect-wallet"
+    >
+      <Wallet className={compact ? "h-3.5 w-3.5" : "mr-2 h-4 w-4"} />
+      {isConnecting ? (compact ? "..." : t.connecting) : compact ? (language === "ru" ? "Кошелёк" : "Wallet") : t.connectWallet}
     </Button>
   );
 }
