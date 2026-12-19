@@ -982,7 +982,7 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
             <>
               <section className="min-w-0" data-testid="human-state-balance-desktop">
                 <HumanStateModel
-                  figureClassName="h-[214px] w-full xl:h-[242px]"
+                  figureClassName="h-[252px] w-full xl:h-[280px]"
                   mental={currentValues.mental > 0 ? "good" : "bad"}
                   spiritual={currentValues.moral > 0 ? "good" : "bad"}
                   financial={currentValues.financial > 0 ? "good" : "bad"}
