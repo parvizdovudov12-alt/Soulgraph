@@ -29,6 +29,53 @@ export interface AiGoalAnalysisResult {
   cached?: boolean;
 }
 
+export type LifeAdvisorTone = "good" | "warn" | "neutral";
+
+export interface LifeAdvisorObservation {
+  title: string;
+  detail: string;
+  tone: LifeAdvisorTone;
+}
+
+export interface LifeAdvisorGoalAdvice {
+  title: string;
+  assessment: string;
+  recommendation: string;
+}
+
+export interface LifeAdvisorAnalysis {
+  headline: string;
+  summary: string;
+  observations: LifeAdvisorObservation[];
+  leaks: LifeAdvisorObservation[];
+  goals: LifeAdvisorGoalAdvice[];
+  tomorrow: string[];
+  weekPlan: string[];
+  source: "engine" | "engine+llm";
+}
+
+export interface LifeAdvisorAnalysisResult {
+  analysis: LifeAdvisorAnalysis;
+  snapshot: {
+    today: string;
+    actionCount: number;
+    dayCount: number;
+    avgEnergy: number;
+    streak: number;
+  };
+  enhanced: boolean;
+  source: "engine" | "engine+llm";
+}
+
+export interface LifeAdvisorAskResult {
+  reply: {
+    answer: string;
+    source: "engine" | "engine+llm";
+  };
+  enhanced: boolean;
+  source: "engine" | "engine+llm";
+}
+
 export interface ControlPanelProps {
   totalAssets: number;
   visibleStates: VisibleStates;
@@ -140,6 +187,19 @@ export interface ControlPanelText {
   aiStarter3: string;
   aiAddEvent: string;
   aiSetGoalHint: string;
+  aiNeedAuth: string;
+  aiAdvisorHint: string;
+  aiObservations: string;
+  aiLeaks: string;
+  aiGoals: string;
+  aiTomorrow: string;
+  aiWeekPlan: string;
+  aiAskPlaceholder: string;
+  aiAsk: string;
+  aiAsking: string;
+  aiAskEmpty: string;
+  aiSourceEngine: string;
+  aiSourceLlm: string;
   nextSteps: string;
   security: string;
   twoFactor: string;

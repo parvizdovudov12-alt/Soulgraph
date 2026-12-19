@@ -10,6 +10,7 @@ import { randomBytes } from "crypto";
 import type { Response } from "express";
 import "./types";
 import { createGoalAnalysisHandler } from "./goalAnalysisHandler";
+import { createLifeAdvisorHandlers } from "./lifeAdvisorHandler";
 import { registerPasswordResetRoutes } from "./passwordReset";
 import { registerTelegramStarsPaymentRoutes, userHasActivePremium } from "./payments/telegramStars";
 import { buildTwoFactorSetup, generateTwoFactorSecret, verifyTwoFactorCode } from "./twoFactor";
@@ -1110,6 +1111,46 @@ export async function registerRoutes(app: Express): Promise<Server> {
       };
     },
   }));
+
+  const lifeAdvisorHandlers = createLifeAdvisorHandlers({
+    loadUserAdvisorContext: async (userId) => {
+      const [profile, events, tasks] = await Promise.all([
+        storage.getUserProfile(userId),
+        storage.getUserNewsEvents(userId),
+        storage.getUserDailyTasks(userId),
+      ]);
+
+      return {
+        profile: profile
+          ? {
+              goal: profile.goal,
+              createdAt: profile.createdAt,
+              updatedAt: profile.updatedAt,
+            }
+          : null,
+        events: events.map((event) => ({
+          id: event.id,
+          time: event.time,
+          type: event.type,
+          text: event.text,
+          impactMental: event.impactMental,
+          impactPhysical: event.impactPhysical,
+          impactMoral: event.impactMoral,
+          impactFinancial: event.impactFinancial,
+        })),
+        tasks: tasks.map((task) => ({
+          id: task.id,
+          text: task.text,
+          impact: task.impact,
+          completedDates: task.completedDates,
+          createdAt: task.createdAt,
+        })),
+      };
+    },
+  });
+
+  app.post("/api/life-advisor/analyze", lifeAdvisorHandlers.analyze);
+  app.post("/api/life-advisor/ask", lifeAdvisorHandlers.ask);
 
   // Follow a user
   app.post("/api/social/follow", async (req, res) => {
