@@ -905,8 +905,6 @@ export default function LifeChart({
             {maLegend}
           </div>
         ) : null}
-        <div className={`pointer-events-none absolute bottom-7 right-0 z-20 h-[24%] w-16 ${presentation === "bybit" ? "bg-black" : "bg-[#0b0e11]"}`} aria-hidden />
-
         {presentation === "bybit" && extremes ? (
           <>
             <div className="pointer-events-none absolute z-20 -translate-y-1/2 font-mono text-[10px] text-[#c5c8ce]" style={{ left: Math.max(4, extremes.high.x - 72), top: extremes.high.y }} data-testid="chart-high-label">
