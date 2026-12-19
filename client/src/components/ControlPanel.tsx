@@ -173,6 +173,7 @@ export default function ControlPanel({
 
           <AiSubscriptionSection
             t={t}
+            isAuthenticated={isAuthenticated}
             hasGoal={Boolean(goal.trim())}
             eventCount={Array.isArray(news) ? news.length : 0}
             onRunAiAnalysis={onRunAiAnalysis}

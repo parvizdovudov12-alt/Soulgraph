@@ -391,7 +391,15 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
     },
     onError: (error: Error) => {
       setAiGoalAnalysis(null);
-      setAiGoalAnalysisError(describeAiError(error, t));
+      const message = describeAiError(error, t);
+      // The life advisor already works without a model key. Keep the old
+      // goal-direction highlights optional instead of treating a missing
+      // OpenAI key or Premium plan as a failed journal review.
+      if (message === t.aiNotConfigured || message === t.aiPremium) {
+        setAiGoalAnalysisError(null);
+        return;
+      }
+      setAiGoalAnalysisError(message);
     },
   });
 
