@@ -194,7 +194,7 @@ export default function HumanStateModel({ mental, spiritual, financial, physical
         <div className="mt-1 text-[13px] font-semibold text-white lg:mt-1 lg:text-[13px] lg:leading-snug">{copy.subtitle}</div>
       </div>
 
-      <div className="relative overflow-hidden rounded-[20px] border border-cyan-500/15 bg-[radial-gradient(circle_at_50%_18%,rgba(0,240,255,0.12),transparent_26%),radial-gradient(circle_at_50%_85%,rgba(214,81,255,0.10),transparent_30%),linear-gradient(180deg,#070a0f_0%,#04060a_100%)] px-2 py-5 lg:rounded-xl lg:px-2.5 lg:py-3.5">
+      <div className="relative overflow-hidden rounded-[20px] border border-cyan-500/15 bg-[radial-gradient(circle_at_50%_18%,rgba(0,240,255,0.12),transparent_26%),radial-gradient(circle_at_50%_85%,rgba(214,81,255,0.10),transparent_30%),linear-gradient(180deg,#070a0f_0%,#04060a_100%)] px-2 py-5 lg:rounded-xl lg:px-2.5 lg:py-4">
         <style>{`
           @keyframes blueprint-breathe {
             0%,100% { transform: scale(1); }
@@ -203,17 +203,17 @@ export default function HumanStateModel({ mental, spiritual, financial, physical
         `}</style>
         <div className="pointer-events-none absolute inset-0 opacity-20 [background-image:linear-gradient(rgba(140,180,255,0.12)_1px,transparent_1px),linear-gradient(90deg,rgba(140,180,255,0.12)_1px,transparent_1px)] [background-size:28px_28px]" />
 
-        <div className="relative mx-auto flex w-full max-w-[560px] items-center justify-center py-2 lg:max-w-none lg:py-1">
-          <div className="absolute -left-1 top-4 z-10 lg:left-0 lg:top-5">
+        <div className="relative mx-auto flex w-full max-w-[560px] items-center justify-center py-2 lg:max-w-none lg:py-1.5">
+          <div className="absolute -left-1 top-4 z-10 lg:left-0 lg:top-6">
             <StatBlock label={copy.mental} state={mental} tone={mentalTone} />
           </div>
-          <div className="absolute -left-1 top-[57%] z-10 lg:left-0 lg:top-[58%]">
+          <div className="absolute -left-1 top-[57%] z-10 lg:left-0 lg:top-[59%]">
             <StatBlock label={copy.financial} state={financial} tone={financialTone} />
           </div>
-          <div className="absolute -right-1 top-4 z-10 lg:right-0 lg:top-5">
+          <div className="absolute -right-1 top-4 z-10 lg:right-0 lg:top-6">
             <StatBlock label={copy.spiritual} state={spiritual} tone={spiritualTone} align="right" />
           </div>
-          <div className="absolute -right-1 top-[57%] z-10 lg:right-0 lg:top-[58%]">
+          <div className="absolute -right-1 top-[57%] z-10 lg:right-0 lg:top-[59%]">
             <StatBlock label={copy.physical} state={physical} tone={physicalTone} align="right" />
           </div>
 
@@ -277,7 +277,7 @@ export default function HumanStateModel({ mental, spiritual, financial, physical
           </div>
         </div>
 
-        <div className={`mt-4 text-center text-sm font-medium lg:mt-3 lg:text-[12px] lg:leading-snug ${allGood ? "text-[#d6f7ff]" : "text-[#ff7f7f]"}`}>
+        <div className={`mt-4 text-center text-sm font-medium lg:mt-3.5 lg:text-[12px] lg:leading-snug ${allGood ? "text-[#d6f7ff]" : "text-[#ff7f7f]"}`}>
           {allGood ? copy.statusGood : copy.statusBad}
         </div>
       </div>
