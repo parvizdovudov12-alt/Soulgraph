@@ -905,7 +905,7 @@ export default function LifeChart({
             {maLegend}
           </div>
         ) : null}
-        <div className="pointer-events-none absolute bottom-7 right-0 z-20 h-[24%] w-16 bg-[#0b0e11]" aria-hidden />
+        <div className={`pointer-events-none absolute bottom-7 right-0 z-20 h-[24%] w-16 ${presentation === "bybit" ? "bg-black" : "bg-[#0b0e11]"}`} aria-hidden />
 
         {presentation === "bybit" && extremes ? (
           <>
