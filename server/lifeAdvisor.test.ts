@@ -33,6 +33,16 @@ const sampleContext: LifeAdvisorContext = {
       impactMoral: 0,
       impactFinancial: 4,
     },
+    {
+      id: "late",
+      time: Date.UTC(2026, 11, 18, 21, 40) / 1000,
+      type: "negative",
+      text: "Поздний сон",
+      impactMental: -3,
+      impactPhysical: -5,
+      impactMoral: 0,
+      impactFinancial: 0,
+    },
   ],
   tasks: [],
 };
@@ -107,6 +117,7 @@ test("analyze works without any LLM key and uses stored journal data", async () 
       body: JSON.stringify({
         today: "2026-12-19",
         timezoneOffsetMinutes: -180,
+        language: "ru",
         events: [{ text: "секрет из браузера" }],
       }),
     });
@@ -117,12 +128,14 @@ test("analyze works without any LLM key and uses stored journal data", async () 
     assert.equal(body.enhanced, false);
     assert.equal(typeof body.analysis.headline, "string");
     assert.equal(typeof body.analysis.summary, "string");
-    assert.ok(Array.isArray(body.analysis.observations));
-    assert.ok(Array.isArray(body.analysis.leaks));
-    assert.ok(Array.isArray(body.analysis.goals));
-    assert.ok(Array.isArray(body.analysis.tomorrow));
-    assert.ok(Array.isArray(body.analysis.weekPlan));
-    assert.equal(body.snapshot.actionCount, 2);
+    assert.ok(Array.isArray(body.analysis.closer));
+    assert.ok(Array.isArray(body.analysis.further));
+    assert.ok(Array.isArray(body.analysis.attention));
+    assert.ok(Array.isArray(body.analysis.strengths));
+    assert.ok(Array.isArray(body.analysis.weaknesses));
+    assert.ok(body.analysis.closer.length > 0);
+    assert.ok(body.analysis.further.some((item: { title: string }) => /сон/i.test(item.title)));
+    assert.equal(body.snapshot.eventCount, 3);
     assert.equal(called, false);
     assert.doesNotMatch(JSON.stringify(body), /секрет из браузера/);
   });
@@ -167,13 +180,14 @@ test("LLM enhancement falls back to the local engine on error", async () => {
     const response = await httpFetch(`${baseUrl}/api/life-advisor/analyze`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-test-user": "user-1" },
-      body: JSON.stringify({ today: "2026-12-19", timezoneOffsetMinutes: -180 }),
+      body: JSON.stringify({ today: "2026-12-19", timezoneOffsetMinutes: -180, language: "ru" }),
     });
     const body = await response.json();
     assert.equal(response.status, 200);
     assert.equal(body.source, "engine");
     assert.equal(body.enhanced, false);
     assert.equal(typeof body.analysis.headline, "string");
+    assert.ok(body.analysis.attention.length > 0);
   });
 });
 
@@ -186,11 +200,13 @@ test("empty journal still returns the engine empty-state analysis", async () => 
     const response = await httpFetch(`${baseUrl}/api/life-advisor/analyze`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-test-user": "user-1" },
-      body: JSON.stringify({ today: "2026-12-19" }),
+      body: JSON.stringify({ today: "2026-12-19", language: "ru" }),
     });
     const body = await response.json();
     assert.equal(response.status, 200);
-    assert.equal(body.snapshot.actionCount, 0);
+    assert.equal(body.snapshot.eventCount, 0);
     assert.match(body.analysis.headline, /мало данных/i);
+    assert.ok(body.analysis.closer.length > 0);
+    assert.ok(body.analysis.strengths.length > 0);
   });
 });
