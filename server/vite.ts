@@ -29,6 +29,7 @@ export async function setupVite(app: Express, server: Server) {
 
   const vite = await createViteServer({
     configFile: false,
+    publicDir: path.resolve(import.meta.dirname, "..", "public"),
     plugins: [react()],
     resolve: {
       alias: {
