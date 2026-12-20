@@ -23,41 +23,8 @@ import { analyzeGoalProgress } from "@/lib/goalCoach";
 import { useLanguage } from "@/lib/i18n";
 import { calculateLevelProgress } from "@/lib/levelSystem";
 import { getLocalDayKey, getPreviousLocalDayKey, mergeDashboardEvents, normalizeTaskImpact, readLocalDashboardState, updateLocalDashboardState, type DailyTask, type TaskImpact } from "@/lib/localDashboardState";
-import type { AiGoalAnalysisResult } from "@/components/ControlPanel";
-
 interface DashboardProps {
   onOpenFriends?: () => void;
-}
-
-function describeAiError(error: Error, copy: {
-  aiNotConfigured: string;
-  aiRateLimited: string;
-  aiPremium: string;
-  aiNeedGoal: string;
-  aiNeedEvents: string;
-  aiFailed: string;
-}) {
-  const raw = error.message;
-  const jsonStart = raw.indexOf("{");
-  let code = "";
-  let serverMessage = "";
-
-  if (jsonStart >= 0) {
-    try {
-      const parsed = JSON.parse(raw.slice(jsonStart)) as { code?: string; message?: string };
-      code = parsed.code ?? "";
-      serverMessage = parsed.message ?? "";
-    } catch {
-      serverMessage = "";
-    }
-  }
-
-  if (code === "ai_not_configured" || serverMessage === "AI not configured") return copy.aiNotConfigured;
-  if (code === "ai_rate_limited") return copy.aiRateLimited;
-  if (code === "premium_required" || raw.startsWith("402")) return copy.aiPremium;
-  if (code === "goal_required") return copy.aiNeedGoal;
-  if (code === "events_required") return copy.aiNeedEvents;
-  return copy.aiFailed;
 }
 
 export default function Dashboard({ onOpenFriends }: DashboardProps) {
@@ -70,8 +37,6 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
   const [newsModalOpen, setNewsModalOpen] = useState(false);
   const [newsModalType, setNewsModalType] = useState<"positive" | "negative">("positive");
   const [timeframe, setTimeframe] = useState<Timeframe>("1D");
-  const [aiGoalAnalysis, setAiGoalAnalysis] = useState<AiGoalAnalysisResult | null>(null);
-  const [aiGoalAnalysisError, setAiGoalAnalysisError] = useState<string | null>(null);
   const [draftTask, setDraftTask] = useState("");
   const [draftTaskImpact, setDraftTaskImpact] = useState<TaskImpact>({
     mental: 0,
@@ -106,12 +71,6 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
           taskCompletedDescription: "Добавили выполнение в события и на график.",
           goalCompleted: "Цель выполнена",
           goalCompletedDescription: "Добавили достижение цели в события и на график.",
-          aiNotConfigured: "AI пока не подключён. Анализ появится, когда на сервере будет настроен ключ OpenAI.",
-          aiRateLimited: "Слишком много запросов подряд. Подождите немного и запустите анализ снова.",
-          aiPremium: "AI-анализ цели доступен в Premium.",
-          aiNeedGoal: "Сначала поставьте цель.",
-          aiNeedEvents: "На графике пока нет событий для анализа. Добавьте действие.",
-          aiFailed: "Не удалось получить AI-анализ. Попробуйте ещё раз чуть позже.",
         }
       : {
           subtitle: "Soulgraph Human Operating System",
@@ -134,12 +93,6 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
           taskCompletedDescription: "Completion was added to events and the chart.",
           goalCompleted: "Goal completed",
           goalCompletedDescription: "Goal achievement was added to events and the chart.",
-          aiNotConfigured: "AI is not configured yet. Analysis will appear once an OpenAI key is set on the server.",
-          aiRateLimited: "Too many analysis requests. Wait a moment and try again.",
-          aiPremium: "AI goal analysis is available in Premium.",
-          aiNeedGoal: "Set a goal first.",
-          aiNeedEvents: "There are no events on the graph to analyze yet. Add an action.",
-          aiFailed: "Could not load the AI analysis. Please try again in a moment.",
         };
 
   useEffect(() => {
@@ -376,37 +329,9 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
     return momentumFromAnalysis(analyzeGoalProgress(effectiveGoal, recent, language));
   }, [effectiveDbNewsEvents, effectiveGoal, language]);
   const goalHighlights = useMemo(() => ({
-    towardIds: aiGoalAnalysis?.toward.map((item) => item.eventId) ?? [],
-    awayIds: aiGoalAnalysis?.away.map((item) => item.eventId) ?? [],
-  }), [aiGoalAnalysis]);
-
-  const aiGoalAnalysisMutation = useMutation({
-    mutationFn: async () => {
-      const response = await apiRequest("POST", "/api/goal-analysis/ai", { language });
-      return response.json() as Promise<AiGoalAnalysisResult>;
-    },
-    onSuccess: (result) => {
-      setAiGoalAnalysis(result);
-      setAiGoalAnalysisError(null);
-    },
-    onError: (error: Error) => {
-      setAiGoalAnalysis(null);
-      const message = describeAiError(error, t);
-      // The life advisor already works without a model key. Keep the old
-      // goal-direction highlights optional instead of treating a missing
-      // OpenAI key or Premium plan as a failed journal review.
-      if (message === t.aiNotConfigured || message === t.aiPremium) {
-        setAiGoalAnalysisError(null);
-        return;
-      }
-      setAiGoalAnalysisError(message);
-    },
-  });
-
-  useEffect(() => {
-    setAiGoalAnalysis(null);
-    setAiGoalAnalysisError(null);
-  }, [effectiveGoal, language]);
+    towardIds: [] as string[],
+    awayIds: [] as string[],
+  }), []);
 
   const createNewsEventMutation = useMutation({
     mutationFn: async (data: { type: "positive" | "negative"; text: string; time: number; impact: { mental: number; physical: number; moral: number; financial: number }; media?: { type: "image" | "video"; url: string }[] }) => {
@@ -1045,16 +970,6 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
           goalAnalysis={goalAnalysis}
           goalMomentum={goalMomentum}
           openGoalEditorToken={goalEditorToken}
-          aiGoalAnalysis={aiGoalAnalysis}
-          isLoadingAiGoalAnalysis={aiGoalAnalysisMutation.isPending}
-          aiGoalAnalysisError={aiGoalAnalysisError}
-          onRunAiAnalysis={() => {
-            if (!effectiveGoal.trim() || newsEvents.length === 0) {
-              return;
-            }
-            setAiGoalAnalysisError(null);
-            aiGoalAnalysisMutation.mutate();
-          }}
           analysisPeriodLabel={analysisPeriodLabel}
           analysisTimeframe={timeframe}
           levelProgress={levelProgress}

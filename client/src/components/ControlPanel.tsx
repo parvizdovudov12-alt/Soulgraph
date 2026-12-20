@@ -28,10 +28,6 @@ export default function ControlPanel({
   goalAnalysis,
   goalMomentum,
   openGoalEditorToken = 0,
-  aiGoalAnalysis,
-  isLoadingAiGoalAnalysis,
-  aiGoalAnalysisError,
-  onRunAiAnalysis,
   analysisTimeframe,
   levelProgress,
   dailyTasks,
@@ -176,12 +172,8 @@ export default function ControlPanel({
             isAuthenticated={isAuthenticated}
             hasGoal={Boolean(goal.trim())}
             eventCount={Array.isArray(news) ? news.length : 0}
-            onRunAiAnalysis={onRunAiAnalysis}
             onAddEvent={onAddPositiveNews}
             onSetGoal={() => setGoalEditorKick((current) => current + 1)}
-            aiGoalAnalysis={aiGoalAnalysis}
-            isLoadingAiGoalAnalysis={isLoadingAiGoalAnalysis}
-            aiGoalAnalysisError={aiGoalAnalysisError}
           />
         </section>
       </div>

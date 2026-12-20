@@ -29,28 +29,20 @@ export interface AiGoalAnalysisResult {
   cached?: boolean;
 }
 
-export type LifeAdvisorTone = "good" | "warn" | "neutral";
-
-export interface LifeAdvisorObservation {
+export interface LifeAdvisorItem {
   title: string;
   detail: string;
-  tone: LifeAdvisorTone;
-}
-
-export interface LifeAdvisorGoalAdvice {
-  title: string;
-  assessment: string;
-  recommendation: string;
+  eventId?: string;
 }
 
 export interface LifeAdvisorAnalysis {
   headline: string;
   summary: string;
-  observations: LifeAdvisorObservation[];
-  leaks: LifeAdvisorObservation[];
-  goals: LifeAdvisorGoalAdvice[];
-  tomorrow: string[];
-  weekPlan: string[];
+  closer: LifeAdvisorItem[];
+  further: LifeAdvisorItem[];
+  attention: LifeAdvisorItem[];
+  strengths: LifeAdvisorItem[];
+  weaknesses: LifeAdvisorItem[];
   source: "engine" | "engine+llm";
 }
 
@@ -58,9 +50,10 @@ export interface LifeAdvisorAnalysisResult {
   analysis: LifeAdvisorAnalysis;
   snapshot: {
     today: string;
-    actionCount: number;
+    eventCount: number;
     dayCount: number;
-    avgEnergy: number;
+    lifeIndex: number;
+    last7IndexDelta: number;
     streak: number;
   };
   enhanced: boolean;
@@ -100,10 +93,6 @@ export interface ControlPanelProps {
   goalAnalysis: GoalAnalysisResult | null;
   goalMomentum: GoalMomentum;
   openGoalEditorToken?: number;
-  aiGoalAnalysis: AiGoalAnalysisResult | null;
-  isLoadingAiGoalAnalysis: boolean;
-  aiGoalAnalysisError?: string | null;
-  onRunAiAnalysis: () => void;
   analysisPeriodLabel: string;
   analysisTimeframe: Timeframe;
   levelProgress: LevelProgress;
@@ -180,6 +169,10 @@ export interface ControlPanelText {
   aiLoading: string;
   aiCloser: string;
   aiFurther: string;
+  aiAttention: string;
+  aiStrengths: string;
+  aiWeaknesses: string;
+  aiStrengthsWeaknesses: string;
   aiNoToward: string;
   aiNoEventsHint: string;
   aiStarter1: string;

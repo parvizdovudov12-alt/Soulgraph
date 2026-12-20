@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import { analyzeLifeGraph, askAdvisor, type AdvisorOptions, type AnalysisResult, type AskResult } from "./ai-advisor";
+import { askAdvisor, type AdvisorOptions, type AskResult } from "./ai-advisor";
 import {
   hintQuestionForEngine,
   isAdvisorDate,
@@ -9,6 +9,11 @@ import {
   type SoulgraphAdvisorProfile,
   type SoulgraphAdvisorTask,
 } from "./soulgraphAdvisorAdapter";
+import {
+  analyzeSoulgraphLife,
+  readAnalysisLanguage,
+  type SoulgraphAnalysisResult,
+} from "./soulgraphLifeAnalysis";
 
 export interface LifeAdvisorContext {
   events: SoulgraphAdvisorEvent[];
@@ -41,6 +46,7 @@ export async function runLifeAdvisorAnalysis(input: {
   userId?: string;
   today?: unknown;
   timezoneOffsetMinutes?: unknown;
+  language?: unknown;
   context?: LifeAdvisorContext;
   options?: AdvisorOptions;
 }): Promise<LifeAdvisorHttpResult> {
@@ -53,27 +59,22 @@ export async function runLifeAdvisorAnalysis(input: {
   }
 
   const timezoneOffsetMinutes = readOffset(input.timezoneOffsetMinutes);
-  const advisorInput = mapSoulgraphToAdvisorInput({
-    today: readToday(input.today, timezoneOffsetMinutes),
-    timezoneOffsetMinutes,
-    events: input.context.events,
-    tasks: input.context.tasks,
-    profile: input.context.profile,
-  });
 
   try {
-    const result: AnalysisResult = await analyzeLifeGraph(advisorInput, input.options ?? advisorOptions());
+    const result: SoulgraphAnalysisResult = await analyzeSoulgraphLife({
+      today: readToday(input.today, timezoneOffsetMinutes),
+      timezoneOffsetMinutes,
+      language: readAnalysisLanguage(input.language),
+      events: input.context.events,
+      tasks: input.context.tasks,
+      profile: input.context.profile,
+    }, input.options ?? advisorOptions());
+
     return {
       status: 200,
       body: {
         analysis: result.analysis,
-        snapshot: {
-          today: result.snapshot.today,
-          actionCount: result.snapshot.actionCount,
-          dayCount: result.snapshot.dayCount,
-          avgEnergy: result.snapshot.avgEnergy,
-          streak: result.snapshot.streak,
-        },
+        snapshot: result.snapshot,
         enhanced: result.enhanced,
         source: result.analysis.source,
       },
@@ -145,6 +146,7 @@ export function createLifeAdvisorHandlers(deps: {
         userId,
         today: req.body?.today,
         timezoneOffsetMinutes: req.body?.timezoneOffsetMinutes,
+        language: req.body?.language,
         context,
       });
       res.status(result.status).json(result.body);
