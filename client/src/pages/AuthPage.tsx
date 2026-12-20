@@ -42,21 +42,25 @@ const overviewCopy = {
         src: "/assets/presentation/dashboard-wide.png",
         title: "График жизни",
         text: "Биржевой взгляд на личный прогресс: действия, события, свечи, XP и направление на одном экране.",
+        portrait: false,
       },
       {
         src: "/assets/presentation/control-panel.png",
         title: "Движок цели",
         text: "Компактная панель: текущая цель, задачи на день, Premium и запись событий.",
+        portrait: true,
       },
       {
         src: "/assets/presentation/indicators-body.png",
         title: "Система состояния",
         text: "Ментальное, физическое, душевное и финансовое состояние становится видимым, а не остаётся абстракцией.",
+        portrait: true,
       },
       {
         src: "/assets/presentation/mobile-login.png",
         title: "Мобильная ОС",
         text: "Компактный вход с телефона, чтобы сверять траекторию жизни.",
+        portrait: true,
       },
     ],
     philosophyEyebrow: "Философия",
@@ -102,21 +106,25 @@ const overviewCopy = {
         src: "/assets/presentation/dashboard-wide.png",
         title: "Life Graph",
         text: "A market-grade view of personal progress: actions, events, candles, XP and direction in one operating screen.",
+        portrait: false,
       },
       {
         src: "/assets/presentation/control-panel.png",
         title: "Goal Engine",
         text: "A focused command panel for the current goal, daily tasks, Premium and event logging.",
+        portrait: true,
       },
       {
         src: "/assets/presentation/indicators-body.png",
         title: "State System",
         text: "Mental, physical, moral and financial balance become visible instead of staying abstract.",
+        portrait: true,
       },
       {
         src: "/assets/presentation/mobile-login.png",
         title: "Mobile OS",
         text: "A compact PWA entry point for checking the trajectory of your life from a phone.",
+        portrait: true,
       },
     ],
     philosophyEyebrow: "Philosophy",
@@ -956,7 +964,9 @@ export default function AuthPage() {
             src="/assets/presentation/dashboard-wide.png"
             alt={overview.heroAlt}
             className="aspect-[16/9] w-full object-cover object-left-top"
-            loading="lazy"
+            width={3200}
+            height={1800}
+            decoding="async"
           />
         </div>
 
@@ -984,11 +994,26 @@ export default function AuthPage() {
           </div>
         </div>
 
-        <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-4">
+        <div className="grid items-start gap-5 md:grid-cols-2 lg:grid-cols-4">
           {overview.screens.map((screen) => (
             <article key={screen.src} className="overflow-hidden rounded-2xl border border-white/10 bg-white/[0.035]">
-              <div className="h-64 overflow-hidden bg-black/30">
-                <img src={screen.src} alt={screen.title} className="h-full w-full object-cover object-top" loading="lazy" />
+              <div
+                className={
+                  screen.portrait
+                    ? "overflow-hidden bg-[#05070a] px-3 py-3"
+                    : "h-64 overflow-hidden bg-black/30"
+                }
+              >
+                <img
+                  src={screen.src}
+                  alt={screen.title}
+                  className={
+                    screen.portrait
+                      ? "mx-auto h-auto w-full object-contain object-center"
+                      : "h-full w-full object-cover object-top"
+                  }
+                  decoding="async"
+                />
               </div>
               <div className="space-y-2 p-4">
                 <h3 className="text-sm font-semibold leading-snug text-white">{screen.title}</h3>
