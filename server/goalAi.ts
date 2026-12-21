@@ -58,14 +58,14 @@ const HOURLY_LIMIT = 10;
 
 const directionItemSchema = z.object({
   eventId: z.string().trim().min(1).max(80),
-  explanation: z.string().trim().min(1).max(400),
+  explanation: z.string().trim().min(1).max(700),
 });
 
 const modelResponseSchema = z.object({
-  summary: z.string().trim().min(1).max(800),
+  summary: z.string().trim().min(1).max(1200),
   toward: z.array(directionItemSchema).max(8),
   away: z.array(directionItemSchema).max(8),
-  suggestions: z.array(z.string().trim().min(1).max(280)).max(5),
+  suggestions: z.array(z.string().trim().min(1).max(360)).max(5),
 });
 
 export class AiNotConfiguredError extends Error {
@@ -100,6 +100,11 @@ const analysisCache = new Map<string, { expiresAt: number; result: GoalAiResult 
 export function getGoalAiModel() {
   const configured = process.env.OPENAI_MODEL?.trim();
   return configured || DEFAULT_MODEL;
+}
+
+export function getGoalAiBaseUrl() {
+  const configured = process.env.OPENAI_BASE_URL?.trim();
+  return (configured || "https://api.openai.com/v1").replace(/\/$/, "");
 }
 
 export function isGoalAiConfigured() {
@@ -196,33 +201,172 @@ export function consumeGoalAnalysisQuota(userId: string, now = Date.now()) {
 function buildSystemPrompt(language: GoalAiLanguage) {
   if (language === "ru") {
     return [
-      "Ты анализируешь граф событий Soulgraph относительно цели пользователя.",
-      "По списку событий реши, какие приближают к цели, а какие отдаляют.",
+      "Ты стратегический наставник: разбираешь журнал Soulgraph относительно цели пользователя.",
+      "Цель — якорь. Каждое событие объясняй через живую причинно-следственную связь: как именно оно приближает или отдаляет.",
+      "Учитывай косвенные связи. Тренировка может приближать к продуктовой цели, потому что возвращает силы и ясность для глубокой работы. Поздний сон отдаляет, потому что недосып съедает завтрашний фокус.",
+      "Прямой шаг по продукту, например подключение ИИ, приближает, потому что ключевая возможность уже работает.",
+      "Не пересказывай баллы сфер и не пиши шаблоны вроде «событие поднимает индекс» или «это совпадает с целью».",
+      "По свежим событиям определи текущий этап и дай конкретные следующие шаги: сборка, выход к людям, исполнение или восстановление.",
       "toward может быть пустым массивом. Если ни одно событие не приближает к цели, или все события нейтральны и не связаны с целью, оставь toward пустым.",
       "Не клади событие в toward только потому, что оно положительное или приятное.",
       "away тоже может быть пустым. Туда попадают только события, которые реально отдаляют от цели.",
       "В toward и away указывай только eventId из входного списка.",
-      "explanation — одно короткое предложение, которое ссылается на конкретное событие и объясняет связь с целью.",
+      "explanation — 1-3 конкретных предложения про это событие и его связь с целью.",
       "Если toward пуст, suggestions обязательны: 2-4 конкретных первых шага именно к этой цели, которые можно сделать сегодня.",
-      "Если toward не пуст, suggestions — тоже 2-4 конкретных следующих шага.",
+      "Если toward не пуст, suggestions — тоже 2-4 конкретных следующих шага с учётом этапа.",
       "Не выдумывай события, факты и id.",
-      "Пиши по-русски. Верни только JSON по схеме.",
+      "Пиши живым русским языком. Верни только JSON по схеме.",
     ].join(" ");
   }
 
   return [
-    "You analyze a Soulgraph event graph against the user's goal.",
-    "Decide which events move the user toward the goal and which move them away.",
+    "You are a strategic mentor reviewing a Soulgraph journal against the user's goal.",
+    "The goal is the anchor. Explain real cause and effect: how each event moves the person closer or further.",
+    "Include indirect links. Training can help a product goal by restoring energy and mental clarity. Late sleep pulls away because it drains tomorrow's focus.",
+    "A direct product milestone, such as connecting AI, moves the goal closer because a core capability is now live.",
+    "Do not restate sphere scores or write templates like 'the event raises the index' or 'this matches the goal'.",
+    "Infer the current stage from recent events and give concrete next steps: build, distribution, execution, or recovery.",
     "toward may be an empty array. If no event moves the user closer, or every event is neutral and unrelated to the goal, leave toward empty.",
     "Do not put an event in toward only because it is positive or pleasant.",
     "away may also be empty. Include only events that really move the user away from the goal.",
     "toward and away may only use eventId values from the input.",
-    "explanation is one short sentence that refers to that specific event and its link to the goal.",
+    "explanation is 1-3 concrete sentences about that event and its link to the goal.",
     "If toward is empty, suggestions are required: 2-4 concrete first steps toward this goal that can be done today.",
-    "If toward is not empty, suggestions are still 2-4 concrete next steps.",
+    "If toward is not empty, suggestions are still 2-4 concrete next steps that match the current stage.",
     "Do not invent events, facts, or ids.",
-    "Write in English. Return JSON only.",
+    "Write in natural English. Return JSON only.",
   ].join(" ");
+}
+
+async function completeGoalAi(
+  fetchImpl: typeof fetch,
+  baseUrl: string,
+  apiKey: string,
+  model: string,
+  system: string,
+  user: string,
+): Promise<string> {
+  const chatText = await completeGoalChat(fetchImpl, `${baseUrl}/chat/completions`, apiKey, model, system, user);
+  if (chatText) return chatText;
+  return completeGoalResponses(fetchImpl, `${baseUrl}/responses`, apiKey, model, system, user);
+}
+
+async function completeGoalChat(
+  fetchImpl: typeof fetch,
+  endpoint: string,
+  apiKey: string,
+  model: string,
+  system: string,
+  user: string,
+): Promise<string> {
+  const response = await fetchImpl(endpoint, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${apiKey}`,
+    },
+    signal: AbortSignal.timeout(25_000),
+    body: JSON.stringify({
+      model,
+      temperature: 0.4,
+      max_tokens: 2200,
+      messages: [
+        { role: "system", content: system },
+        { role: "user", content: user },
+      ],
+    }),
+  });
+
+  if (!response.ok) {
+    return "";
+  }
+
+  const data = await response.json() as { choices?: { message?: { content?: string } }[] };
+  const chatText = data.choices?.[0]?.message?.content?.trim() ?? "";
+  return chatText || extractOutputText(data);
+}
+
+async function completeGoalResponses(
+  fetchImpl: typeof fetch,
+  endpoint: string,
+  apiKey: string,
+  model: string,
+  system: string,
+  user: string,
+): Promise<string> {
+  const response = await fetchImpl(endpoint, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${apiKey}`,
+    },
+    signal: AbortSignal.timeout(25_000),
+    body: JSON.stringify({
+      model,
+      max_output_tokens: 2200,
+      input: [
+        {
+          role: "system",
+          content: [{ type: "input_text", text: system }],
+        },
+        {
+          role: "user",
+          content: [{ type: "input_text", text: user }],
+        },
+      ],
+      text: {
+        format: {
+          type: "json_schema",
+          name: "soulgraph_goal_direction",
+          strict: true,
+          schema: {
+            type: "object",
+            additionalProperties: false,
+            properties: {
+              summary: { type: "string" },
+              toward: {
+                type: "array",
+                items: {
+                  type: "object",
+                  additionalProperties: false,
+                  properties: {
+                    eventId: { type: "string" },
+                    explanation: { type: "string" },
+                  },
+                  required: ["eventId", "explanation"],
+                },
+              },
+              away: {
+                type: "array",
+                items: {
+                  type: "object",
+                  additionalProperties: false,
+                  properties: {
+                    eventId: { type: "string" },
+                    explanation: { type: "string" },
+                  },
+                  required: ["eventId", "explanation"],
+                },
+              },
+              suggestions: {
+                type: "array",
+                minItems: 2,
+                items: { type: "string" },
+              },
+            },
+            required: ["summary", "toward", "away", "suggestions"],
+          },
+        },
+      },
+    }),
+  });
+
+  if (!response.ok) {
+    console.error(`OpenAI goal analysis failed with status ${response.status}`);
+    throw new Error("OpenAI request failed");
+  }
+
+  return extractOutputText(await response.json());
 }
 
 function extractOutputText(responseJson: unknown): string {
@@ -321,83 +465,15 @@ export async function analyzeGoalWithAi(
 
   const model = getGoalAiModel();
   const fetchImpl = options?.fetchImpl ?? fetch;
-  const response = await fetchImpl("https://api.openai.com/v1/responses", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
-    },
-    signal: AbortSignal.timeout(25_000),
-    body: JSON.stringify({
-      model,
-      input: [
-        {
-          role: "system",
-          content: [{ type: "input_text", text: buildSystemPrompt(payload.language) }],
-        },
-        {
-          role: "user",
-          content: [{ type: "input_text", text: JSON.stringify({
-            goal: payload.goal,
-            language: payload.language,
-            events: payload.events,
-          }) }],
-        },
-      ],
-      text: {
-        format: {
-          type: "json_schema",
-          name: "soulgraph_goal_direction",
-          strict: true,
-          schema: {
-            type: "object",
-            additionalProperties: false,
-            properties: {
-              summary: { type: "string" },
-              toward: {
-                type: "array",
-                items: {
-                  type: "object",
-                  additionalProperties: false,
-                  properties: {
-                    eventId: { type: "string" },
-                    explanation: { type: "string" },
-                  },
-                  required: ["eventId", "explanation"],
-                },
-              },
-              away: {
-                type: "array",
-                items: {
-                  type: "object",
-                  additionalProperties: false,
-                  properties: {
-                    eventId: { type: "string" },
-                    explanation: { type: "string" },
-                  },
-                  required: ["eventId", "explanation"],
-                },
-              },
-              suggestions: {
-                type: "array",
-                minItems: 2,
-                items: { type: "string" },
-              },
-            },
-            required: ["summary", "toward", "away", "suggestions"],
-          },
-        },
-      },
-    }),
+  const baseUrl = getGoalAiBaseUrl();
+  const system = buildSystemPrompt(payload.language);
+  const user = JSON.stringify({
+    goal: payload.goal,
+    language: payload.language,
+    events: payload.events,
   });
 
-  if (!response.ok) {
-    console.error(`OpenAI goal analysis failed with status ${response.status}`);
-    throw new Error("OpenAI request failed");
-  }
-
-  const responseJson = await response.json();
-  const outputText = extractOutputText(responseJson);
+  const outputText = await completeGoalAi(fetchImpl, baseUrl, apiKey, model, system, user);
   if (!outputText) {
     throw new Error("OpenAI response did not include JSON text");
   }

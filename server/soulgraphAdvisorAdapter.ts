@@ -28,6 +28,7 @@ export interface SoulgraphAdvisorTask {
   text: string;
   impact: { mental: number; physical: number; moral: number; financial: number };
   completedDates: string[];
+  missedDates?: string[];
   createdAt?: Date | string | null;
 }
 

@@ -13,6 +13,7 @@ import {
 
 const originalKey = process.env.OPENAI_API_KEY;
 const originalModel = process.env.OPENAI_MODEL;
+const originalBaseUrl = process.env.OPENAI_BASE_URL;
 const originalFetch = globalThis.fetch;
 const httpFetch = originalFetch;
 
@@ -51,6 +52,8 @@ function restoreEnv() {
   else process.env.OPENAI_API_KEY = originalKey;
   if (originalModel === undefined) delete process.env.OPENAI_MODEL;
   else process.env.OPENAI_MODEL = originalModel;
+  if (originalBaseUrl === undefined) delete process.env.OPENAI_BASE_URL;
+  else process.env.OPENAI_BASE_URL = originalBaseUrl;
   globalThis.fetch = originalFetch;
   resetGoalAiStateForTests();
 }
@@ -67,7 +70,9 @@ function mockOpenAi(payload: unknown = modelPayload) {
       body: JSON.parse(String(init?.body ?? "{}")),
       authorization: new Headers(init?.headers).get("authorization"),
     });
-    return new Response(JSON.stringify({ output_text: JSON.stringify(payload) }), {
+    return new Response(JSON.stringify({
+      choices: [{ message: { content: JSON.stringify(payload) } }],
+    }), {
       status: 200,
       headers: { "content-type": "application/json" },
     });
@@ -173,11 +178,12 @@ test("analyzeGoalWithAi validates mocked JSON and drops unknown events", async (
   assert.equal(result.toward[0]?.title, "Утренняя пробежка 5 км");
   assert.equal(result.away[0]?.eventId, "late");
   assert.equal(result.suggestions.length, 2);
-  assert.equal(calls[0]?.url, "https://api.openai.com/v1/responses");
+  assert.equal(calls[0]?.url, "https://api.openai.com/v1/chat/completions");
   assert.equal(calls[0]?.body.model, "gpt-4o-mini");
+  assert.equal(calls[0]?.body.max_tokens >= 2000, true);
   assert.equal(calls[0]?.authorization, "Bearer test-key");
 
-  const userText = calls[0]?.body.input[1].content[0].text as string;
+  const userText = calls[0]?.body.messages[1].content as string;
   assert.match(userText, /Утренняя пробежка/);
   assert.doesNotMatch(userText, /invented|media|password|email/i);
 });
@@ -253,7 +259,7 @@ test("endpoint requires auth and uses stored goal and events, not the request bo
     assert.equal(body.away[0].eventId, "late");
     assert.equal(body.cached, false);
 
-    const userText = calls[0]?.body.input[1].content[0].text as string;
+    const userText = calls[0]?.body.messages[1].content as string;
     assert.match(userText, /ложиться до полуночи/);
     assert.doesNotMatch(userText, /другая цель|секрет из браузера/);
 
@@ -316,7 +322,9 @@ test("endpoint rate limits a second uncached analysis and hides invalid model ou
     assert.equal(limitedBody.code, "ai_rate_limited");
 
     resetGoalAiStateForTests();
-    globalThis.fetch = (async () => new Response(JSON.stringify({ output_text: "not-json" }), {
+    globalThis.fetch = (async () => new Response(JSON.stringify({
+      choices: [{ message: { content: "not-json" } }],
+    }), {
       status: 200,
       headers: { "content-type": "application/json" },
     })) as typeof fetch;
@@ -356,9 +364,10 @@ test("empty closer list is valid when the model returns concrete first steps", a
   assert.deepEqual(result.toward, []);
   assert.equal(result.away[0]?.eventId, "late");
   assert.equal(result.suggestions.length, 2);
-  const systemPrompt = calls[0]?.body.input[0].content[0].text as string;
+  const systemPrompt = calls[0]?.body.messages[0].content as string;
   assert.match(systemPrompt, /toward может быть пустым/);
   assert.match(systemPrompt, /suggestions обязательны/);
+  assert.match(systemPrompt, /косвенные связи/);
 });
 
 test("unrelated events stay out of the closer list and still require first steps", async () => {
@@ -369,12 +378,16 @@ test("unrelated events stay out of the closer list and still require first steps
     events: selectEventsForAnalysis(sampleEvents),
   }, {
     fetchImpl: (async () => new Response(JSON.stringify({
-      output_text: JSON.stringify({
-        summary: "События не связаны с целью.",
-        toward: [{ eventId: "not-on-the-graph", explanation: "Этого события нет." }],
-        away: [],
-        suggestions: ["Надень кроссовки и выйди на 10 минут", "Запиши пробежку отдельным событием"],
-      }),
+      choices: [{
+        message: {
+          content: JSON.stringify({
+            summary: "События не связаны с целью.",
+            toward: [{ eventId: "not-on-the-graph", explanation: "Этого события нет." }],
+            away: [],
+            suggestions: ["Надень кроссовки и выйди на 10 минут", "Запиши пробежку отдельным событием"],
+          }),
+        },
+      }],
     }), { status: 200, headers: { "content-type": "application/json" } })) as typeof fetch,
   });
 
@@ -386,12 +399,16 @@ test("unrelated events stay out of the closer list and still require first steps
 test("empty closer list without next steps is rejected", async () => {
   process.env.OPENAI_API_KEY = "test-key";
   globalThis.fetch = (async () => new Response(JSON.stringify({
-    output_text: JSON.stringify({
-      summary: "Ничего не приближает к цели.",
-      toward: [],
-      away: [{ eventId: "late", explanation: "Поздний сон мешает утренней пробежке." }],
-      suggestions: [],
-    }),
+    choices: [{
+      message: {
+        content: JSON.stringify({
+          summary: "Ничего не приближает к цели.",
+          toward: [],
+          away: [{ eventId: "late", explanation: "Поздний сон мешает утренней пробежке." }],
+          suggestions: [],
+        }),
+      },
+    }],
   }), { status: 200, headers: { "content-type": "application/json" } })) as typeof fetch;
 
   await assert.rejects(
@@ -402,6 +419,20 @@ test("empty closer list without next steps is rejected", async () => {
     }),
     /Next steps are required/,
   );
+});
+
+test("analyzeGoalWithAi uses OPENAI_BASE_URL for OpenAI-compatible proxies", async () => {
+  process.env.OPENAI_API_KEY = "test-key";
+  process.env.OPENAI_BASE_URL = "https://api.proxyapi.ru/openai/v1/";
+  const calls = mockOpenAi();
+
+  await analyzeGoalWithAi({
+    goal: "Бегать по утрам",
+    language: "ru",
+    events: selectEventsForAnalysis(sampleEvents),
+  });
+
+  assert.equal(calls[0]?.url, "https://api.proxyapi.ru/openai/v1/chat/completions");
 });
 
 test("no events skips the model", async () => {
