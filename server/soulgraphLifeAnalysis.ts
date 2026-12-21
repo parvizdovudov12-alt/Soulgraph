@@ -7,6 +7,16 @@ import {
   type SoulgraphAdvisorProfile,
   type SoulgraphAdvisorTask,
 } from "./soulgraphAdvisorAdapter";
+import {
+  buildAskAnswer,
+  inferGoalStage,
+  rankCloser,
+  rankFurther,
+  reasoningCopy,
+  stageAdvice,
+  type GoalReasoningInput,
+  type ReasoningTask,
+} from "./soulgraphGoalReasoning";
 
 export type AnalysisLanguage = "ru" | "en";
 export type SphereKey = "mental" | "physical" | "moral" | "financial";
@@ -48,6 +58,10 @@ export interface SoulgraphAnalysisSnapshot {
   spheres: SphereScores;
   last7Spheres: SphereScores;
   streak: number;
+  goal: string | null;
+  stage: string;
+  pendingTaskCount: number;
+  overdueTaskCount: number;
 }
 
 export interface SoulgraphAnalysisInput {
@@ -65,6 +79,15 @@ export interface SoulgraphAnalysisResult {
   enhanced: boolean;
 }
 
+export interface SoulgraphAskResult {
+  reply: {
+    answer: string;
+    source: AdviceSource;
+  };
+  snapshot: SoulgraphAnalysisSnapshot;
+  enhanced: boolean;
+}
+
 interface PreparedEvent {
   id: string;
   text: string;
@@ -75,29 +98,22 @@ interface PreparedEvent {
   net: number;
 }
 
-interface PreparedJournal {
+export interface PreparedJournal {
   today: string;
   language: AnalysisLanguage;
   events: PreparedEvent[];
   goal: string;
-  tasks: Array<{ text: string; completedDates: string[]; missed: number }>;
+  goalCreatedAt: string | null;
+  goalUpdatedAt: string | null;
+  goalHorizon: string | null;
+  tasks: ReasoningTask[];
 }
 
 const SPHERES: SphereKey[] = ["mental", "physical", "moral", "financial"];
-const SPHERE_LABELS: Record<AnalysisLanguage, Record<SphereKey, string>> = {
-  ru: {
-    mental: "Ментальное",
-    physical: "Физическое",
-    moral: "Душевное",
-    financial: "Финансовое",
-  },
-  en: {
-    mental: "Mental",
-    physical: "Physical",
-    moral: "Spiritual",
-    financial: "Financial",
-  },
-};
+const MAX_EVENT_TEXT = 280;
+const MAX_GOAL_TEXT = 300;
+const LLM_TIMEOUT_MS = 25000;
+const LLM_MAX_TOKENS = 2800;
 
 export function readAnalysisLanguage(value: unknown): AnalysisLanguage {
   return value === "en" ? "en" : "ru";
@@ -112,6 +128,22 @@ export async function analyzeSoulgraphLife(
   const local = buildEngineAnalysis(journal, snapshot);
   const enhanced = await enhanceAnalysis(local, journal, snapshot, options);
   return { analysis: enhanced.payload, snapshot, enhanced: enhanced.enhanced };
+}
+
+export async function askSoulgraphAdvisor(
+  input: SoulgraphAnalysisInput & { question: string },
+  options: AdvisorOptions = {},
+): Promise<SoulgraphAskResult> {
+  const journal = prepareJournal(input);
+  const snapshot = buildSnapshot(journal);
+  const localAnalysis = buildEngineAnalysis(journal, snapshot);
+  const localAnswer = buildAskAnswer(toReasoningInput(journal, snapshot), input.question, localAnalysis);
+  const enhanced = await enhanceAnswer(localAnswer, journal, snapshot, localAnalysis, input.question, options);
+  return {
+    reply: enhanced.payload,
+    snapshot,
+    enhanced: enhanced.enhanced,
+  };
 }
 
 export function prepareJournal(input: SoulgraphAnalysisInput): PreparedJournal {
@@ -135,7 +167,7 @@ export function prepareJournal(input: SoulgraphAnalysisInput): PreparedJournal {
     };
     events.push({
       id: event.id.slice(0, 80),
-      text: text.slice(0, 180),
+      text: text.slice(0, MAX_EVENT_TEXT),
       type: event.type === "negative" ? "negative" : "positive",
       date: local.date,
       time: event.time,
@@ -145,18 +177,31 @@ export function prepareJournal(input: SoulgraphAnalysisInput): PreparedJournal {
   }
 
   events.sort((a, b) => a.time - b.time || a.id.localeCompare(b.id));
+  const goal = input.profile?.goal?.replace(/\s+/g, " ").trim().slice(0, MAX_GOAL_TEXT) ?? "";
 
   return {
     today,
     language,
     events,
-    goal: input.profile?.goal?.replace(/\s+/g, " ").trim().slice(0, 180) ?? "",
+    goal,
+    goalCreatedAt: toDateStamp(input.profile?.createdAt),
+    goalUpdatedAt: toDateStamp(input.profile?.updatedAt),
+    goalHorizon: parseGoalHorizon(goal),
     tasks: (input.tasks ?? [])
-      .map((task) => ({
-        text: task.text?.replace(/\s+/g, " ").trim().slice(0, 120) ?? "",
-        completedDates: (task.completedDates ?? []).filter((day) => isAdvisorDate(day) && day <= today),
-        missed: 0,
-      }))
+      .map((task) => {
+        const text = task.text?.replace(/\s+/g, " ").trim().slice(0, 160) ?? "";
+        const completedDates = (task.completedDates ?? []).filter((day) => isAdvisorDate(day) && day <= today);
+        const missedDates = (task.missedDates ?? []).filter((day) => isAdvisorDate(day) && day <= today);
+        const completedToday = completedDates.includes(today);
+        return {
+          text,
+          completedDates,
+          missedDates,
+          completedToday,
+          pendingToday: text.length > 0 && !completedToday,
+          overdue: missedDates.length > 0,
+        };
+      })
       .filter((task) => task.text.length > 0),
   };
 }
@@ -169,8 +214,7 @@ export function buildSnapshot(journal: PreparedJournal): SoulgraphAnalysisSnapsh
   const last7 = journal.events.filter((event) => event.date >= last7Start && event.date <= journal.today);
   const prev7 = journal.events.filter((event) => event.date >= prev7Start && event.date <= prev7End);
   const days = new Set(journal.events.map((event) => event.date));
-
-  return {
+  const snapshot: SoulgraphAnalysisSnapshot = {
     today: journal.today,
     eventCount: journal.events.length,
     dayCount: days.size,
@@ -182,170 +226,184 @@ export function buildSnapshot(journal: PreparedJournal): SoulgraphAnalysisSnapsh
     spheres,
     last7Spheres: accumulate(last7),
     streak: computeStreak(days, journal.today),
+    goal: journal.goal || null,
+    stage: "start",
+    pendingTaskCount: journal.tasks.filter((task) => task.pendingToday).length,
+    overdueTaskCount: journal.tasks.filter((task) => task.overdue).length,
   };
+  snapshot.stage = inferGoalStage(toReasoningInput(journal, snapshot));
+  return snapshot;
 }
 
 export function buildEngineAnalysis(journal: PreparedJournal, snapshot: SoulgraphAnalysisSnapshot): SoulgraphLifeAnalysis {
-  const copy = journal.language === "en" ? EN : RU;
+  const copy = reasoningCopy(journal.language);
+  const reasoning = toReasoningInput(journal, snapshot);
+  const stage = inferGoalStage(reasoning);
+  const advice = stageAdvice(reasoning, stage);
+
   if (snapshot.eventCount === 0) {
-    return emptyAnalysis(copy, journal.goal);
+    return emptyAnalysis(journal, advice);
   }
 
-  const ranked = [...journal.events].sort((a, b) => b.net - a.net || b.time - a.time);
-  const closerEvents = ranked.filter((event) => event.net > 0 || event.type === "positive").slice(0, 4);
-  const furtherEvents = [...journal.events]
-    .filter((event) => event.net < 0 || event.type === "negative")
-    .sort((a, b) => a.net - b.net || b.time - a.time)
-    .slice(0, 4);
+  const closerJudged = rankCloser(journal.events, journal.goal, journal.language).slice(0, 4);
+  const furtherJudged = rankFurther(journal.events, journal.goal, journal.language).slice(0, 4);
+  const repeatedPositives = repeatedTexts(closerJudged.map((item) => item.event));
+  const repeatedNegatives = repeatedTexts(furtherJudged.map((item) => item.event));
+  const pendingTasks = journal.tasks.filter((task) => task.pendingToday || task.overdue);
+  const supportEvent = closerJudged.find((item) => item.kind === "training" || item.kind === "sleep_good" || item.kind === "rest");
+  const directEvent = closerJudged.find((item) => item.kind === "ai_connect" || item.kind === "product_build" || item.kind === "deep_work" || item.kind === "marketing" || item.kind === "training");
 
-  const strongest = strongestSphere(snapshot.spheres);
-  const weakest = weakestSphere(snapshot.spheres);
-  const last7Strongest = strongestSphere(snapshot.last7Spheres);
-  const last7Weakest = weakestSphere(snapshot.last7Spheres);
-  const repeatedNegatives = repeatedTexts(journal.events.filter((event) => event.type === "negative" || event.net < 0));
-  const repeatedPositives = repeatedTexts(journal.events.filter((event) => event.type === "positive" || event.net > 0));
-  const neglected = SPHERES.filter((sphere) => journal.events.every((event) => event.impact[sphere] === 0));
-  const incompleteTasks = journal.tasks.filter((task) => !task.completedDates.includes(journal.today));
-
-  const closer: SoulgraphAnalysisItem[] = closerEvents.map((event) => ({
-    title: event.text,
-    detail: copy.closerDetail(event, snapshot, journal.goal),
-    eventId: event.id,
+  const closer: SoulgraphAnalysisItem[] = closerJudged.map((item) => ({
+    title: item.title,
+    detail: item.detail,
+    eventId: item.event.id,
   }));
   if (closer.length === 0) {
     closer.push({
-      title: copy.noCloserTitle,
-      detail: copy.noCloserDetail,
-    });
-  } else if (snapshot.last7IndexDelta > 0) {
-    closer.push({
-      title: copy.weekLiftTitle,
-      detail: copy.weekLiftDetail(snapshot.last7IndexDelta),
+      title: journal.language === "en" ? "No clear step toward the goal yet" : "Пока нет явного шага к цели",
+      detail: journal.goal
+        ? (journal.language === "en"
+          ? `The latest entries do not yet show a clear move toward “${journal.goal}”. One concrete action on the goal itself will change that.`
+          : `В последних записях пока нет ясного хода к «${journal.goal}». Ситуацию меняет одно конкретное действие по самой цели.`)
+        : (journal.language === "en"
+          ? "The journal has no clear lift yet. One repeatable useful step is enough to start."
+          : "В журнале пока нет явного подъёма. Для старта хватит одного повторяемого полезного шага."),
     });
   }
 
-  const further: SoulgraphAnalysisItem[] = furtherEvents.map((event) => ({
-    title: event.text,
-    detail: copy.furtherDetail(event, journal.goal),
-    eventId: event.id,
+  const further: SoulgraphAnalysisItem[] = furtherJudged.map((item) => ({
+    title: item.title,
+    detail: item.detail,
+    eventId: item.event.id,
   }));
   if (further.length === 0) {
     further.push({
-      title: copy.noFurtherTitle,
-      detail: copy.noFurtherDetail,
-    });
-  } else if (snapshot.last7IndexDelta < 0) {
-    further.push({
-      title: copy.weekDropTitle,
-      detail: copy.weekDropDetail(snapshot.last7IndexDelta),
+      title: journal.language === "en" ? "No clear pullback yet" : "Явного отката не видно",
+      detail: journal.goal
+        ? (journal.language === "en"
+          ? `The journal does not yet show a habit that clearly pulls away from “${journal.goal}”. Keep logging slips honestly so a leak cannot hide.`
+          : `В журнале пока нет привычки, которая явно отдаляет от «${journal.goal}». Срывы тоже стоит записывать, иначе утечка останется незаметной.`)
+        : (journal.language === "en"
+          ? "There are almost no negative events. Keep the useful rhythm from breaking."
+          : "Отрицательных событий почти нет. Следите, чтобы полезный ритм не оборвался."),
     });
   }
 
-  const attention: SoulgraphAnalysisItem[] = [];
-  if (weakest && snapshot.spheres[weakest] < 0) {
+  const attention: SoulgraphAnalysisItem[] = [
+    { title: advice.title, detail: advice.detail },
+  ];
+  if (pendingTasks.length > 0 && stage !== "execute") {
     attention.push({
-      title: copy.weakSphereTitle(weakest, journal.language),
-      detail: copy.weakSphereDetail(weakest, snapshot.spheres[weakest], journal.language),
+      title: journal.language === "en" ? "Close the open daily tasks" : "Закройте открытые ежедневные задачи",
+      detail: copy.weakTasks(pendingTasks.map((task) => task.text).slice(0, 3), journal.goal),
     });
   }
-  if (snapshot.last7IndexDelta < snapshot.prev7IndexDelta && snapshot.eventCount >= 2) {
+  if (repeatedNegatives[0] && stage !== "recover") {
     attention.push({
-      title: copy.slowdownTitle,
-      detail: copy.slowdownDetail(snapshot.last7IndexDelta, snapshot.prev7IndexDelta),
-    });
-  }
-  if (repeatedNegatives[0]) {
-    attention.push({
-      title: copy.repeatRiskTitle,
-      detail: copy.repeatRiskDetail(repeatedNegatives[0].text, repeatedNegatives[0].count),
-    });
-  }
-  if (neglected.length > 0 && snapshot.eventCount >= 3) {
-    attention.push({
-      title: copy.neglectedTitle,
-      detail: copy.neglectedDetail(neglected.map((sphere) => SPHERE_LABELS[journal.language][sphere])),
-    });
-  }
-  if (incompleteTasks.length > 0) {
-    attention.push({
-      title: copy.tasksTitle,
-      detail: copy.tasksDetail(incompleteTasks.map((task) => task.text).slice(0, 3)),
+      title: journal.language === "en" ? "Stop the repeating leak" : "Остановите повторяющуюся утечку",
+      detail: copy.weakLeak(repeatedNegatives[0].text, repeatedNegatives[0].count, journal.goal),
     });
   }
   if (snapshot.eventCount < 4) {
     attention.push({
-      title: copy.fewDataTitle,
-      detail: copy.fewDataDetail(snapshot.eventCount),
-    });
-  }
-  if (attention.length === 0) {
-    attention.push({
-      title: copy.keepWatchTitle,
-      detail: copy.keepWatchDetail(last7Weakest, journal.language),
+      title: journal.language === "en" ? "The sample is still short" : "Выборка ещё короткая",
+      detail: journal.language === "en"
+        ? `This review uses ${snapshot.eventCount} event${snapshot.eventCount === 1 ? "" : "s"}. The next few honest entries will make the stage and the next step much clearer.`
+        : `Сейчас в разборе ${snapshot.eventCount} ${snapshot.eventCount === 1 ? "событие" : snapshot.eventCount < 5 ? "события" : "событий"}. Ещё несколько честных записей сделают этап и следующий шаг гораздо яснее.`,
     });
   }
 
   const strengths: SoulgraphAnalysisItem[] = [];
-  if (strongest && snapshot.spheres[strongest] > 0) {
-    strengths.push({
-      title: copy.strongSphereTitle(strongest, journal.language),
-      detail: copy.strongSphereDetail(strongest, snapshot.spheres[strongest], journal.language),
-    });
-  }
   if (repeatedPositives[0]) {
     strengths.push({
-      title: copy.repeatStrengthTitle,
-      detail: copy.repeatStrengthDetail(repeatedPositives[0].text, repeatedPositives[0].count),
+      title: journal.language === "en" ? "A useful action is already repeating" : "Полезное действие уже повторяется",
+      detail: copy.strengthHabit(repeatedPositives[0].text, repeatedPositives[0].count, journal.goal),
     });
   }
-  if (snapshot.positiveCount > snapshot.negativeCount) {
+  if (directEvent) {
     strengths.push({
-      title: copy.positiveBiasTitle,
-      detail: copy.positiveBiasDetail(snapshot.positiveCount, snapshot.negativeCount),
+      title: journal.language === "en" ? "There is a direct foothold" : "Есть прямая опора",
+      detail: copy.strengthDirect(directEvent.title, journal.goal),
+    });
+  }
+  if (supportEvent && supportEvent.title !== directEvent?.title) {
+    strengths.push({
+      title: journal.language === "en" ? "Recovery is feeding the work" : "Восстановление кормит работу",
+      detail: copy.strengthSupport(supportEvent.title, journal.goal),
     });
   }
   if (snapshot.streak >= 3) {
     strengths.push({
-      title: copy.streakTitle,
-      detail: copy.streakDetail(snapshot.streak),
+      title: journal.language === "en" ? "The journal is consistent" : "Журнал держится регулярно",
+      detail: copy.strengthStreak(snapshot.streak, journal.goal),
     });
   }
   if (strengths.length === 0) {
     strengths.push({
-      title: copy.earlyStrengthTitle,
-      detail: copy.earlyStrengthDetail(snapshot.eventCount),
+      title: journal.language === "en" ? "The first entries already give a foothold" : "Первые записи уже дают опору",
+      detail: closer[0]?.detail ?? (journal.language === "en"
+        ? "Even a short journal already shows which actions are worth repeating."
+        : "Даже короткий журнал уже показывает, какие действия стоит повторять."),
     });
   }
 
   const weaknesses: SoulgraphAnalysisItem[] = [];
-  if (weakest && snapshot.spheres[weakest] <= 0) {
+  if (repeatedNegatives[0]) {
     weaknesses.push({
-      title: copy.weakSphereTitle(weakest, journal.language),
-      detail: copy.weaknessSphereDetail(weakest, snapshot.spheres[weakest], journal.language),
+      title: journal.language === "en" ? "The same leak keeps returning" : "Одна и та же утечка возвращается",
+      detail: copy.weakLeak(repeatedNegatives[0].text, repeatedNegatives[0].count, journal.goal),
+    });
+  } else if (furtherJudged[0]) {
+    weaknesses.push({
+      title: furtherJudged[0].title,
+      detail: furtherJudged[0].detail,
+      eventId: furtherJudged[0].event.id,
     });
   }
-  if (snapshot.negativeCount > 0) {
+  if (pendingTasks.length > 0) {
     weaknesses.push({
-      title: copy.negativeLoadTitle,
-      detail: copy.negativeLoadDetail(snapshot.negativeCount, snapshot.eventCount),
+      title: journal.language === "en" ? "Execution is still open" : "Исполнение ещё открыто",
+      detail: copy.weakTasks(pendingTasks.map((task) => task.text).slice(0, 3), journal.goal),
     });
   }
-  if (last7Weakest && snapshot.last7Spheres[last7Weakest] < 0) {
+  const weakest = weakestSphere(snapshot.last7Spheres.mental === 0 && snapshot.last7Spheres.physical === 0 && snapshot.last7Spheres.moral === 0 && snapshot.last7Spheres.financial === 0
+    ? snapshot.spheres
+    : snapshot.last7Spheres);
+  if (weakest && (snapshot.spheres[weakest] <= 0 || snapshot.last7Spheres[weakest] < 0)) {
     weaknesses.push({
-      title: copy.recentWeakTitle(last7Weakest, journal.language),
-      detail: copy.recentWeakDetail(last7Weakest, snapshot.last7Spheres[last7Weakest], journal.language),
+      title: journal.language === "en" ? "A supporting sphere is slipping" : "Проседает опорная сфера",
+      detail: copy.weakSphere(weakest, journal.goal),
+    });
+  }
+  if (stage === "distribute") {
+    weaknesses.push({
+      title: journal.language === "en" ? "The next stage is still untouched" : "Следующий этап ещё не начат",
+      detail: copy.weakStage(journal.goal),
     });
   }
   if (weaknesses.length === 0) {
     weaknesses.push({
-      title: copy.mildWeakTitle,
-      detail: copy.mildWeakDetail(last7Strongest, journal.language),
+      title: journal.language === "en" ? "The risk is losing the current rhythm" : "Риск сейчас — потерять текущий ритм",
+      detail: journal.goal
+        ? (journal.language === "en"
+          ? `There is no sharp collapse, but the goal “${journal.goal}” still needs the next concrete step. Without it, a good week quietly stalls.`
+          : `Резкого провала нет, но цели «${journal.goal}» всё равно нужен следующий конкретный шаг. Без него хорошая неделя тихо останавливается.`)
+        : (journal.language === "en"
+          ? "There is no sharp collapse. Keep logging both pluses and minuses so a quiet leak does not stay hidden."
+          : "Резкого провала нет. Продолжайте отмечать и плюсы, и минусы, чтобы тихая утечка не осталась незамеченной."),
     });
   }
 
   return {
-    headline: copy.headline(snapshot, journal.goal),
-    summary: copy.summary(snapshot, journal.goal, journal.language),
+    headline: copy.headline(journal.goal, stage, closerJudged[0]?.title ?? ""),
+    summary: copy.summary({
+      goal: journal.goal,
+      eventCount: snapshot.eventCount,
+      dayCount: snapshot.dayCount,
+      closer: closerJudged[0]?.title ?? "",
+      further: furtherJudged[0]?.title ?? "",
+      stageTitle: advice.title,
+    }),
     closer: closer.slice(0, 5),
     further: further.slice(0, 5),
     attention: attention.slice(0, 5),
@@ -355,15 +413,95 @@ export function buildEngineAnalysis(journal: PreparedJournal, snapshot: Soulgrap
   };
 }
 
-function emptyAnalysis(copy: typeof RU, goal: string): SoulgraphLifeAnalysis {
+export function buildAnalysisPrompt(
+  local: SoulgraphLifeAnalysis,
+  journal: PreparedJournal,
+  snapshot: SoulgraphAnalysisSnapshot,
+) {
+  const languageLine = journal.language === "en"
+    ? "Write in natural, sharp English."
+    : "Пиши живым, точным русским языком.";
   return {
-    headline: copy.emptyHeadline,
-    summary: goal ? copy.emptySummaryGoal(goal) : copy.emptySummary,
-    closer: [{ title: copy.emptyCloserTitle, detail: copy.emptyCloserDetail }],
-    further: [{ title: copy.emptyFurtherTitle, detail: copy.emptyFurtherDetail }],
-    attention: [{ title: copy.emptyAttentionTitle, detail: copy.emptyAttentionDetail }],
-    strengths: [{ title: copy.emptyStrengthTitle, detail: copy.emptyStrengthDetail }],
-    weaknesses: [{ title: copy.emptyWeakTitle, detail: copy.emptyWeakDetail }],
+    system: [
+      "You are a strategic mentor reviewing a Soulgraph life journal.",
+      "The active goal is the anchor. Interpret every event through that goal when a goal is set.",
+      "Explain real human cause and effect: how and why a specific action moves the person closer to or further from the goal.",
+      "Include indirect links. Training can help a product goal because better physical state restores energy and mental clarity for deep work. Late sleep pulls away because sleep debt drains tomorrow's focus and willpower.",
+      "A direct product milestone, such as connecting AI, moves the goal closer because a core capability is now live.",
+      "Do not merely restate sphere scores or write templates like 'the event raises the index' or 'this matches the goal'.",
+      "Infer the current stage from recent accomplishments, completed tasks, and goal progress. Then give concrete next steps.",
+      "If core product work is done, the next stage is often marketing, distribution, or first users. If energy is depleted, advise recovery. If execution is stuck, break the bottleneck into a short next action.",
+      "Tie strengths and weaknesses to habits, consistency, leverage, and recurring leaks that help or hold back the goal.",
+      "Use only the supplied facts. Do not invent events, scores, tasks, or habits.",
+      "Each detail should be 1-3 concrete sentences. Avoid fluff and repeated openings.",
+      languageLine,
+      "Return JSON only with keys headline, summary, closer, further, attention, strengths, weaknesses.",
+    ].join(" "),
+    user: JSON.stringify(buildContextPayload(journal, snapshot, local)),
+  };
+}
+
+export function buildAskPrompt(
+  localAnswer: string,
+  journal: PreparedJournal,
+  snapshot: SoulgraphAnalysisSnapshot,
+  analysis: SoulgraphLifeAnalysis,
+  question: string,
+) {
+  const languageLine = journal.language === "en"
+    ? "Answer in natural, sharp English."
+    : "Отвечай живым, точным русским языком.";
+  return {
+    system: [
+      "You are a strategic mentor answering a follow-up question about a Soulgraph journal.",
+      "Keep the active goal as the anchor. Explain cause and effect, including indirect links through energy, sleep, focus, and stage of work.",
+      "Use only the supplied facts. Do not invent events or progress.",
+      "Be concrete, brief, and useful. No score regurgitation and no template phrases.",
+      languageLine,
+      "Return JSON only: {\"answer\":\"...\"}.",
+    ].join(" "),
+    user: JSON.stringify({
+      question,
+      localAnswer,
+      context: buildContextPayload(journal, snapshot, analysis),
+    }),
+  };
+}
+
+function emptyAnalysis(journal: PreparedJournal, advice: { title: string; detail: string }): SoulgraphLifeAnalysis {
+  const en = journal.language === "en";
+  return {
+    headline: en ? "Not enough data for a review yet" : "Пока мало данных для разбора",
+    summary: advice.detail,
+    closer: [{
+      title: en ? "Start with one useful action" : "Начните с одного полезного действия",
+      detail: journal.goal
+        ? (en
+          ? `Log the first real step toward “${journal.goal}”. After that the review can say whether the action moved you closer.`
+          : `Запишите первый реальный шаг к «${journal.goal}». После этого разбор сможет сказать, приблизило ли действие к цели.`)
+        : (en
+          ? "Any honest entry becomes the first fact the review can reason from."
+          : "Любая честная запись станет первым фактом, от которого можно рассуждать."),
+    }],
+    further: [{
+      title: en ? "Nothing is pulling you away yet" : "Пока нечего считать откатом",
+      detail: en
+        ? "Once slips appear, this section will explain how they steal the next useful step."
+        : "Когда появятся срывы, здесь будет видно, как именно они отнимают следующий полезный шаг.",
+    }],
+    attention: [{ title: advice.title, detail: advice.detail }],
+    strengths: [{
+      title: en ? "Strengths are not visible yet" : "Сильные стороны ещё не проявились",
+      detail: en
+        ? "They will appear from repeated useful actions that actually feed the goal."
+        : "Они появятся из повторяющихся полезных действий, которые реально кормят цель.",
+    }],
+    weaknesses: [{
+      title: en ? "Weak sides are still hidden" : "Слабые стороны пока скрыты",
+      detail: en
+        ? "After the first entries it will be clear which habit or missing stage holds progress back."
+        : "После первых записей станет видно, какая привычка или какой незакрытый этап держит прогресс.",
+    }],
     source: "engine",
   };
 }
@@ -374,7 +512,7 @@ async function enhanceAnalysis(
   snapshot: SoulgraphAnalysisSnapshot,
   options: AdvisorOptions,
 ): Promise<{ payload: SoulgraphLifeAnalysis; enhanced: boolean }> {
-  const prompt = buildPrompt(local, journal, snapshot);
+  const prompt = buildAnalysisPrompt(local, journal, snapshot);
   const raw = await complete(prompt.system, prompt.user, options);
   if (!raw) return { payload: local, enhanced: false };
 
@@ -390,8 +528,8 @@ async function enhanceAnalysis(
     }
     return {
       payload: {
-        headline: String(parsed.headline).slice(0, 180),
-        summary: String(parsed.summary).slice(0, 700),
+        headline: String(parsed.headline).slice(0, 220),
+        summary: String(parsed.summary).slice(0, 1200),
         closer,
         further,
         attention,
@@ -406,40 +544,92 @@ async function enhanceAnalysis(
   }
 }
 
-function buildPrompt(local: SoulgraphLifeAnalysis, journal: PreparedJournal, snapshot: SoulgraphAnalysisSnapshot) {
-  const languageLine = journal.language === "en" ? "Write in English." : "Пиши по-русски.";
+async function enhanceAnswer(
+  localAnswer: string,
+  journal: PreparedJournal,
+  snapshot: SoulgraphAnalysisSnapshot,
+  analysis: SoulgraphLifeAnalysis,
+  question: string,
+  options: AdvisorOptions,
+): Promise<{ payload: { answer: string; source: AdviceSource }; enhanced: boolean }> {
+  const prompt = buildAskPrompt(localAnswer, journal, snapshot, analysis, question);
+  const raw = await complete(prompt.system, prompt.user, options);
+  if (!raw) return { payload: { answer: localAnswer, source: "engine" }, enhanced: false };
+  try {
+    const parsed = JSON.parse(extractJson(raw)) as { answer?: unknown };
+    const answer = String(parsed.answer ?? "").trim();
+    if (!answer) return { payload: { answer: localAnswer, source: "engine" }, enhanced: false };
+    return { payload: { answer: answer.slice(0, 1600), source: "engine+llm" }, enhanced: true };
+  } catch {
+    return { payload: { answer: localAnswer, source: "engine" }, enhanced: false };
+  }
+}
+
+function buildContextPayload(
+  journal: PreparedJournal,
+  snapshot: SoulgraphAnalysisSnapshot,
+  local: SoulgraphLifeAnalysis,
+) {
+  const completedTasks = journal.tasks.filter((task) => task.completedToday).map((task) => task.text);
+  const pendingTasks = journal.tasks.filter((task) => task.pendingToday).map((task) => task.text);
+  const overdueTasks = journal.tasks.filter((task) => task.overdue).map((task) => ({
+    text: task.text,
+    missedDates: task.missedDates,
+  }));
+
   return {
-    system: [
-      "You analyze a Soulgraph life journal.",
-      "Use only the supplied facts. Do not invent events, scores, or habits.",
-      "Answer four questions: what moves the user forward, what pulls them back, what to watch now, and the current strengths and weaknesses.",
-      languageLine,
-      "Return JSON only.",
-    ].join(" "),
-    user: JSON.stringify({
-      language: journal.language,
-      goal: journal.goal || null,
-      snapshot,
-      recentEvents: journal.events.slice(-16).map((event) => ({
-        id: event.id,
-        date: event.date,
-        type: event.type,
-        text: event.text,
-        impact: event.impact,
-        net: event.net,
+    language: journal.language,
+    today: journal.today,
+    goal: journal.goal
+      ? {
+          title: journal.goal,
+          description: journal.goal,
+          createdAt: journal.goalCreatedAt,
+          updatedAt: journal.goalUpdatedAt,
+          horizon: journal.goalHorizon,
+          stage: snapshot.stage,
+        }
+      : null,
+    snapshot: {
+      eventCount: snapshot.eventCount,
+      dayCount: snapshot.dayCount,
+      lifeIndex: snapshot.lifeIndex,
+      last7IndexDelta: snapshot.last7IndexDelta,
+      prev7IndexDelta: snapshot.prev7IndexDelta,
+      spheres: snapshot.spheres,
+      last7Spheres: snapshot.last7Spheres,
+      streak: snapshot.streak,
+      pendingTaskCount: snapshot.pendingTaskCount,
+      overdueTaskCount: snapshot.overdueTaskCount,
+    },
+    recentEvents: journal.events.slice(-40).map((event) => ({
+      id: event.id,
+      date: event.date,
+      type: event.type,
+      text: event.text,
+      impact: event.impact,
+      net: event.net,
+    })),
+    tasks: {
+      completedToday: completedTasks,
+      pendingToday: pendingTasks,
+      overdue: overdueTasks,
+      history: journal.tasks.map((task) => ({
+        text: task.text,
+        completedDates: task.completedDates.slice(-14),
+        missedDates: task.missedDates.slice(-14),
       })),
-      tasks: journal.tasks,
-      localDraft: local,
-      schema: {
-        headline: "",
-        summary: "",
-        closer: [{ title: "", detail: "" }],
-        further: [{ title: "", detail: "" }],
-        attention: [{ title: "", detail: "" }],
-        strengths: [{ title: "", detail: "" }],
-        weaknesses: [{ title: "", detail: "" }],
-      },
-    }),
+    },
+    localDraft: local,
+    schema: {
+      headline: "",
+      summary: "",
+      closer: [{ title: "", detail: "", eventId: "" }],
+      further: [{ title: "", detail: "", eventId: "" }],
+      attention: [{ title: "", detail: "" }],
+      strengths: [{ title: "", detail: "" }],
+      weaknesses: [{ title: "", detail: "" }],
+    },
   };
 }
 
@@ -453,13 +643,13 @@ async function complete(system: string, user: string, options: AdvisorOptions): 
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
   if (typeof fetchImpl !== "function") return null;
 
-  const timeoutMs = options.timeoutMs ?? 15000;
+  const timeoutMs = options.timeoutMs ?? LLM_TIMEOUT_MS;
   if (xai) {
     return completeChat(fetchImpl, "https://api.x.ai/v1/chat/completions", xai, "grok-3-mini", system, user, timeoutMs);
   }
 
   const model = readEnv("OPENAI_MODEL") || "gpt-4o-mini";
-  const baseUrl = (readEnv("OPENAI_BASE_URL") || "https://api.openai.com/v1").replace(/\/$/, "");
+  const baseUrl = openaiBaseUrl();
   const chat = await completeChat(fetchImpl, `${baseUrl}/chat/completions`, openai, model, system, user, timeoutMs);
   if (chat) return chat;
   return completeResponses(fetchImpl, `${baseUrl}/responses`, openai, model, system, user, timeoutMs);
@@ -485,7 +675,8 @@ async function completeChat(
       },
       body: JSON.stringify({
         model,
-        temperature: 0.3,
+        temperature: 0.4,
+        max_tokens: LLM_MAX_TOKENS,
         messages: [
           { role: "system", content: system },
           { role: "user", content: user },
@@ -523,6 +714,7 @@ async function completeResponses(
       },
       body: JSON.stringify({
         model,
+        max_output_tokens: LLM_MAX_TOKENS,
         input: [
           { role: "system", content: [{ type: "input_text", text: system }] },
           { role: "user", content: [{ type: "input_text", text: user }] },
@@ -565,12 +757,27 @@ function normalizeItems(value: unknown): SoulgraphAnalysisItem[] {
     .map((item) => {
       const record = item && typeof item === "object" ? item as { title?: unknown; detail?: unknown; eventId?: unknown } : {};
       return {
-        title: String(record.title ?? "").trim().slice(0, 160),
-        detail: String(record.detail ?? "").trim().slice(0, 400),
+        title: String(record.title ?? "").trim().slice(0, 180),
+        detail: String(record.detail ?? "").trim().slice(0, 900),
         eventId: typeof record.eventId === "string" ? record.eventId.slice(0, 80) : undefined,
       };
     })
     .filter((item) => item.title && item.detail);
+}
+
+function toReasoningInput(journal: PreparedJournal, snapshot: SoulgraphAnalysisSnapshot): GoalReasoningInput {
+  return {
+    language: journal.language,
+    today: journal.today,
+    goal: journal.goal,
+    events: journal.events,
+    tasks: journal.tasks,
+    last7Spheres: snapshot.last7Spheres,
+    spheres: snapshot.spheres,
+    last7IndexDelta: snapshot.last7IndexDelta,
+    prev7IndexDelta: snapshot.prev7IndexDelta,
+    streak: snapshot.streak,
+  };
 }
 
 function accumulate(events: PreparedEvent[]): SphereScores {
@@ -584,10 +791,6 @@ function accumulate(events: PreparedEvent[]): SphereScores {
 
 function lifeIndexOf(spheres: SphereScores): number {
   return round1((spheres.mental + spheres.physical + spheres.moral + spheres.financial) / 4);
-}
-
-function strongestSphere(spheres: SphereScores): SphereKey | null {
-  return [...SPHERES].sort((a, b) => spheres[b] - spheres[a])[0] ?? null;
 }
 
 function weakestSphere(spheres: SphereScores): SphereKey | null {
@@ -634,6 +837,10 @@ function extractJson(text: string): string {
   return text.slice(start, end + 1);
 }
 
+function openaiBaseUrl(): string {
+  return (readEnv("OPENAI_BASE_URL") || "https://api.openai.com/v1").replace(/\/$/, "");
+}
+
 function readEnv(name: string): string {
   const proc = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process;
   return proc?.env?.[name]?.trim() ?? "";
@@ -660,210 +867,18 @@ function round1(value: number): number {
   return Math.round(value * 10) / 10;
 }
 
-function signed(value: number): string {
-  return `${value > 0 ? "+" : ""}${value}`;
+function parseGoalHorizon(goal: string): string | null {
+  const match = goal.match(/(\d{4}-\d{2}-\d{2})/);
+  return match?.[1] ?? null;
 }
 
-function ruPlural(count: number, one: string, few: string, many: string): string {
-  const abs = Math.abs(Math.trunc(count)) % 100;
-  const last = abs % 10;
-  if (abs > 10 && abs < 20) return many;
-  if (last === 1) return one;
-  if (last >= 2 && last <= 4) return few;
-  return many;
-}
-
-function eventWord(count: number): string {
-  return ruPlural(count, "событие", "события", "событий");
-}
-
-function dayWord(count: number): string {
-  return ruPlural(count, "день", "дня", "дней");
-}
-
-function liftingWord(count: number): string {
-  return ruPlural(count, "поднимающая запись", "поднимающие записи", "поднимающих записей");
-}
-
-function loweringWord(count: number): string {
-  return ruPlural(count, "снижающая", "снижающие", "снижающих");
-}
-
-const RU = {
-  emptyHeadline: "Пока мало данных для разбора",
-  emptySummary: "Журнал пуст, поэтому выводы строить рано. Запишите несколько событий — и разбор покажет, что поднимает индекс, что его снижает, на что смотреть сейчас и какие стороны уже видны.",
-  emptySummaryGoal: (goal: string) => `Журнал пуст, поэтому цель «${goal}» пока не с чем сравнить. Запишите первые действия — разбор сразу покажет, что приближает к цели и что отдаляет.`,
-  emptyCloserTitle: "Начните с одного полезного действия",
-  emptyCloserDetail: "Любая запись с положительным влиянием на ментальное, физическое, душевное или финансовое состояние станет первой опорой индекса.",
-  emptyFurtherTitle: "Пока нечего считать откатом",
-  emptyFurtherDetail: "Когда появятся отрицательные события, здесь будет видно, какие привычки и срывы тянут индекс вниз.",
-  emptyAttentionTitle: "Сначала накопите факты",
-  emptyAttentionDetail: "Добавьте 3–5 событий за ближайшие дни. Без журнала нельзя честно назвать риски и слабые зоны.",
-  emptyStrengthTitle: "Сильные стороны ещё не проявились",
-  emptyStrengthDetail: "Они появятся из повторяющихся полезных действий и сфер, которые стабильно растут.",
-  emptyWeakTitle: "Слабые стороны пока скрыты",
-  emptyWeakDetail: "После первых записей станет видно, какая сфера проседает и какие события это делают.",
-  noCloserTitle: "Явного подъёма пока нет",
-  noCloserDetail: "В журнале нет событий, которые заметно поднимают индекс. Нужен хотя бы один повторяемый полезный шаг.",
-  noFurtherTitle: "Явного отката не видно",
-  noFurtherDetail: "Отрицательных событий почти нет. Следите, чтобы полезный ритм не оборвался.",
-  weekLiftTitle: "Индекс за 7 дней вырос",
-  weekLiftDetail: (delta: number) => `За последнюю неделю сферы в сумме дали ${signed(delta)} к индексу жизни. Этот ритм стоит сохранить.`,
-  weekDropTitle: "Индекс за 7 дней снизился",
-  weekDropDetail: (delta: number) => `За последнюю неделю индекс изменился на ${signed(delta)}. Сначала остановите события, которые дают основной минус.`,
-  weakSphereTitle: (sphere: SphereKey, language: AnalysisLanguage) => `Слабая зона: ${SPHERE_LABELS[language][sphere]}`,
-  weakSphereDetail: (sphere: SphereKey, value: number, language: AnalysisLanguage) =>
-    `${SPHERE_LABELS[language][sphere]} сейчас на ${signed(value)}. Это главный кандидат на внимание в ближайшие дни.`,
-  weaknessSphereDetail: (sphere: SphereKey, value: number, language: AnalysisLanguage) =>
-    `${SPHERE_LABELS[language][sphere]} отстаёт от остальных сфер (${signed(value)}). Пока эта зона не восстановится, общий индекс будет держаться ниже.`,
-  slowdownTitle: "Темп недели замедлился",
-  slowdownDetail: (last7: number, prev7: number) => `На этой неделе индекс сдвинулся на ${signed(last7)}, неделей раньше — на ${signed(prev7)}.`,
-  repeatRiskTitle: "Повторяется один и тот же минус",
-  repeatRiskDetail: (text: string, count: number) => `«${text}» встречалось ${count} раз. Повторяющийся срыв сильнее разового плохого дня.`,
-  neglectedTitle: "Есть сферы без движения",
-  neglectedDetail: (labels: string[]) => `В журнале почти нет влияния на: ${labels.join(", ")}. Эти зоны легко выпадают из внимания.`,
-  tasksTitle: "Ежедневные задачи ещё не закрыты",
-  tasksDetail: (tasks: string[]) => `Сегодня не отмечены: ${tasks.join("; ")}. Незакрытые задачи обычно совпадают с просадкой ритма.`,
-  fewDataTitle: "Выборка ещё короткая",
-  fewDataDetail: (count: number) => `Сейчас в разборе ${count} ${count === 1 ? "событие" : "события"}. Выводы предварительные, пока журнал не станет длиннее.`,
-  keepWatchTitle: "Держите фокус на слабейшей сфере недели",
-  keepWatchDetail: (sphere: SphereKey | null, language: AnalysisLanguage) =>
-    sphere ? `Даже при ровном графике смотрите на ${SPHERE_LABELS[language][sphere]} — там запас прочности меньше.` : "Продолжайте записывать события, чтобы не потерять текущий ритм.",
-  strongSphereTitle: (sphere: SphereKey, language: AnalysisLanguage) => `Сильная сторона: ${SPHERE_LABELS[language][sphere]}`,
-  strongSphereDetail: (sphere: SphereKey, value: number, language: AnalysisLanguage) =>
-    `${SPHERE_LABELS[language][sphere]} даёт лучший вклад в индекс (${signed(value)}). На эту опору можно ставить следующие шаги.`,
-  repeatStrengthTitle: "Полезное действие уже повторяется",
-  repeatStrengthDetail: (text: string, count: number) => `«${text}» записано ${count} раз. Повтор — признак рабочей привычки, а не случайного удачного дня.`,
-  positiveBiasTitle: "Положительных событий больше",
-  positiveBiasDetail: (positive: number, negative: number) => `В журнале ${positive} ${liftingWord(positive)} против ${negative} ${loweringWord(negative)}.`,
-  streakTitle: "Есть серия записей",
-  streakDetail: (streak: number) => `Журнал ведётся ${streak} дн. подряд. Регулярность сама по себе усиливает контроль над индексом.`,
-  earlyStrengthTitle: "Первые записи уже дают опору",
-  earlyStrengthDetail: (count: number) => `Даже ${count} ${count === 1 ? "событие показывает" : "события показывают"}, какие действия стоит повторять.`,
-  negativeLoadTitle: "Отрицательные события ещё заметны",
-  negativeLoadDetail: (negative: number, total: number) => `${negative} из ${total} записей снижают состояние. Их доля важнее отдельных удачных дней.`,
-  recentWeakTitle: (sphere: SphereKey, language: AnalysisLanguage) => `На этой неделе просело ${SPHERE_LABELS[language][sphere]}`,
-  recentWeakDetail: (sphere: SphereKey, value: number, language: AnalysisLanguage) =>
-    `За 7 дней ${SPHERE_LABELS[language][sphere]} изменилось на ${signed(value)}. Это текущая слабая сторона, даже если общий график ещё держится.`,
-  mildWeakTitle: "Критических провалов нет",
-  mildWeakDetail: (sphere: SphereKey | null, language: AnalysisLanguage) =>
-    sphere ? `Слабое место скорее в неравномерности: ${SPHERE_LABELS[language][sphere]} тянет график сильнее остальных.` : "Продолжайте отмечать и плюсы, и минусы, чтобы слабые зоны не остались незамеченными.",
-  closerDetail: (event: PreparedEvent, snapshot: SoulgraphAnalysisSnapshot, goal: string) => {
-    const spheres = changedSpheres(event, "ru");
-    const goalBit = goal ? ` Это совпадает с движением к цели «${goal}».` : "";
-    return `Событие поднимает индекс: ${spheres || "общее состояние"}. Сейчас индекс ${signed(snapshot.lifeIndex)}.${goalBit}`;
-  },
-  furtherDetail: (event: PreparedEvent, goal: string) => {
-    const spheres = changedSpheres(event, "ru");
-    const goalBit = goal ? ` На фоне цели «${goal}» это движение в сторону.` : "";
-    return `Событие снижает индекс через ${spheres || "общее состояние"}.${goalBit}`;
-  },
-  headline: (snapshot: SoulgraphAnalysisSnapshot, goal: string) => {
-    if (snapshot.lifeIndex > 0 && snapshot.last7IndexDelta >= 0) {
-      return goal ? `Индекс растёт, цель «${goal}» получает опору` : "Индекс жизни держится в плюсе";
-    }
-    if (snapshot.lifeIndex < 0 || snapshot.last7IndexDelta < 0) {
-      return "Индекс проседает: сначала остановите то, что тянет вниз";
-    }
-    return "График уже читается: есть и опора, и зоны риска";
-  },
-  summary: (snapshot: SoulgraphAnalysisSnapshot, goal: string, language: AnalysisLanguage) => {
-    const strongest = strongestSphere(snapshot.spheres);
-    const weakest = weakestSphere(snapshot.spheres);
-    const goalBit = goal ? ` Цель: «${goal}».` : "";
-    return `В журнале ${snapshot.eventCount} ${eventWord(snapshot.eventCount)} за ${snapshot.dayCount} ${dayWord(snapshot.dayCount)}. Индекс жизни ${signed(snapshot.lifeIndex)}. За 7 дней изменение ${signed(snapshot.last7IndexDelta)}. Сильнее всего ${strongest ? SPHERE_LABELS[language][strongest] : "нет данных"}, слабее всего ${weakest ? SPHERE_LABELS[language][weakest] : "нет данных"}.${goalBit}`;
-  },
-};
-
-const EN: typeof RU = {
-  emptyHeadline: "Not enough data for a review yet",
-  emptySummary: "The journal is empty, so conclusions would be premature. Log a few events and the review will show what raises the index, what lowers it, what to watch now, and which strengths and weaknesses are already visible.",
-  emptySummaryGoal: (goal: string) => `The journal is empty, so the goal “${goal}” has nothing to compare against yet. Log the first actions and the review will show what moves you closer and what pulls you away.`,
-  emptyCloserTitle: "Start with one useful action",
-  emptyCloserDetail: "Any entry that improves mental, physical, spiritual, or financial state becomes the first support for the index.",
-  emptyFurtherTitle: "Nothing is pulling the index down yet",
-  emptyFurtherDetail: "Once negative events appear, this section will show which habits and slips lower the index.",
-  emptyAttentionTitle: "Collect facts first",
-  emptyAttentionDetail: "Add 3–5 events over the next few days. Without a journal, risks and weak zones cannot be named honestly.",
-  emptyStrengthTitle: "Strengths are not visible yet",
-  emptyStrengthDetail: "They will appear from repeated useful actions and spheres that keep rising.",
-  emptyWeakTitle: "Weak sides are still hidden",
-  emptyWeakDetail: "After the first entries it will be clear which sphere is slipping and which events cause it.",
-  noCloserTitle: "No clear lift yet",
-  noCloserDetail: "The journal has no events that clearly raise the index. One repeatable useful step is enough to start.",
-  noFurtherTitle: "No clear pullback yet",
-  noFurtherDetail: "There are almost no negative events. Keep the useful rhythm from breaking.",
-  weekLiftTitle: "The 7-day index rose",
-  weekLiftDetail: (delta: number) => `Over the last week the spheres added ${signed(delta)} to the life index. Keep this rhythm.`,
-  weekDropTitle: "The 7-day index fell",
-  weekDropDetail: (delta: number) => `Over the last week the index changed by ${signed(delta)}. Stop the events that create the main minus first.`,
-  weakSphereTitle: (sphere: SphereKey, language: AnalysisLanguage) => `Weak zone: ${SPHERE_LABELS[language][sphere]}`,
-  weakSphereDetail: (sphere: SphereKey, value: number, language: AnalysisLanguage) =>
-    `${SPHERE_LABELS[language][sphere]} is currently at ${signed(value)}. This is the main area to watch over the next few days.`,
-  weaknessSphereDetail: (sphere: SphereKey, value: number, language: AnalysisLanguage) =>
-    `${SPHERE_LABELS[language][sphere]} lags the other spheres (${signed(value)}). Until it recovers, the overall index will stay lower.`,
-  slowdownTitle: "This week's pace slowed",
-  slowdownDetail: (last7: number, prev7: number) => `This week the index moved by ${signed(last7)}; the week before it moved by ${signed(prev7)}.`,
-  repeatRiskTitle: "The same minus keeps repeating",
-  repeatRiskDetail: (text: string, count: number) => `“${text}” appeared ${count} times. A repeating slip matters more than one bad day.`,
-  neglectedTitle: "Some spheres are not moving",
-  neglectedDetail: (labels: string[]) => `The journal barely touches: ${labels.join(", ")}. These zones drop out of view easily.`,
-  tasksTitle: "Daily tasks are still open",
-  tasksDetail: (tasks: string[]) => `Not marked done today: ${tasks.join("; ")}. Open tasks often line up with a slipping rhythm.`,
-  fewDataTitle: "The sample is still short",
-  fewDataDetail: (count: number) => `This review uses ${count} event${count === 1 ? "" : "s"}. Treat the conclusions as preliminary until the journal grows.`,
-  keepWatchTitle: "Keep watching the weakest sphere this week",
-  keepWatchDetail: (sphere: SphereKey | null, language: AnalysisLanguage) =>
-    sphere ? `Even with a steady chart, watch ${SPHERE_LABELS[language][sphere]} — that is where the margin is thinner.` : "Keep logging events so the current rhythm stays visible.",
-  strongSphereTitle: (sphere: SphereKey, language: AnalysisLanguage) => `Strength: ${SPHERE_LABELS[language][sphere]}`,
-  strongSphereDetail: (sphere: SphereKey, value: number, language: AnalysisLanguage) =>
-    `${SPHERE_LABELS[language][sphere]} contributes the most to the index (${signed(value)}). Build the next steps on this support.`,
-  repeatStrengthTitle: "A useful action is already repeating",
-  repeatStrengthDetail: (text: string, count: number) => `“${text}” was logged ${count} times. Repetition is a working habit, not a lucky day.`,
-  positiveBiasTitle: "Positive events outnumber the rest",
-  positiveBiasDetail: (positive: number, negative: number) => `The journal has ${positive} lifting entries against ${negative} lowering ones.`,
-  streakTitle: "There is a logging streak",
-  streakDetail: (streak: number) => `The journal has been kept for ${streak} days in a row. Consistency itself improves control over the index.`,
-  earlyStrengthTitle: "The first entries already give a foothold",
-  earlyStrengthDetail: (count: number) => `Even ${count} event${count === 1 ? "" : "s"} already show which actions are worth repeating.`,
-  negativeLoadTitle: "Negative events are still visible",
-  negativeLoadDetail: (negative: number, total: number) => `${negative} of ${total} entries lower the state. Their share matters more than isolated good days.`,
-  recentWeakTitle: (sphere: SphereKey, language: AnalysisLanguage) => `${SPHERE_LABELS[language][sphere]} slipped this week`,
-  recentWeakDetail: (sphere: SphereKey, value: number, language: AnalysisLanguage) =>
-    `Over 7 days ${SPHERE_LABELS[language][sphere]} changed by ${signed(value)}. This is the current weak side, even if the overall chart still holds.`,
-  mildWeakTitle: "No critical collapse yet",
-  mildWeakDetail: (sphere: SphereKey | null, language: AnalysisLanguage) =>
-    sphere ? `The weaker spot is unevenness: ${SPHERE_LABELS[language][sphere]} pulls the chart more than the other spheres.` : "Keep logging both pluses and minuses so weak zones do not stay hidden.",
-  closerDetail: (event: PreparedEvent, snapshot: SoulgraphAnalysisSnapshot, goal: string) => {
-    const spheres = changedSpheres(event, "en");
-    const goalBit = goal ? ` This lines up with the goal “${goal}”.` : "";
-    return `This event raises the index through ${spheres || "overall state"}. The index is now ${signed(snapshot.lifeIndex)}.${goalBit}`;
-  },
-  furtherDetail: (event: PreparedEvent, goal: string) => {
-    const spheres = changedSpheres(event, "en");
-    const goalBit = goal ? ` Against the goal “${goal}”, this is a move away.` : "";
-    return `This event lowers the index through ${spheres || "overall state"}.${goalBit}`;
-  },
-  headline: (snapshot: SoulgraphAnalysisSnapshot, goal: string) => {
-    if (snapshot.lifeIndex > 0 && snapshot.last7IndexDelta >= 0) {
-      return goal ? `The index is rising and supports “${goal}”` : "The life index is holding in positive territory";
-    }
-    if (snapshot.lifeIndex < 0 || snapshot.last7IndexDelta < 0) {
-      return "The index is slipping: stop what pulls it down first";
-    }
-    return "The chart is readable: there is support and there are risk zones";
-  },
-  summary: (snapshot: SoulgraphAnalysisSnapshot, goal: string, language: AnalysisLanguage) => {
-    const strongest = strongestSphere(snapshot.spheres);
-    const weakest = weakestSphere(snapshot.spheres);
-    const goalBit = goal ? ` Goal: “${goal}”.` : "";
-    return `The journal has ${snapshot.eventCount} events across ${snapshot.dayCount} days. Life index ${signed(snapshot.lifeIndex)}. 7-day change ${signed(snapshot.last7IndexDelta)}. Strongest: ${strongest ? SPHERE_LABELS[language][strongest] : "n/a"}. Weakest: ${weakest ? SPHERE_LABELS[language][weakest] : "n/a"}.${goalBit}`;
-  },
-};
-
-function changedSpheres(event: PreparedEvent, language: AnalysisLanguage): string {
-  return SPHERES
-    .filter((sphere) => event.impact[sphere] !== 0)
-    .map((sphere) => `${SPHERE_LABELS[language][sphere]} ${signed(event.impact[sphere])}`)
-    .join(", ");
+function toDateStamp(value: Date | string | null | undefined): string | null {
+  if (!value) return null;
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return formatLocalDateTime(Math.floor(value.getTime() / 1000)).date;
+  }
+  if (typeof value === "string" && value.length >= 10 && /^\d{4}-\d{2}-\d{2}/.test(value)) {
+    return value.slice(0, 10);
+  }
+  return null;
 }

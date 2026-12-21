@@ -1,18 +1,18 @@
 import type { Request, Response } from "express";
-import { askAdvisor, type AdvisorOptions, type AskResult } from "./ai-advisor";
+import type { AdvisorOptions } from "./ai-advisor";
 import {
-  hintQuestionForEngine,
   isAdvisorDate,
   localToday,
-  mapSoulgraphToAdvisorInput,
   type SoulgraphAdvisorEvent,
   type SoulgraphAdvisorProfile,
   type SoulgraphAdvisorTask,
 } from "./soulgraphAdvisorAdapter";
 import {
   analyzeSoulgraphLife,
+  askSoulgraphAdvisor,
   readAnalysisLanguage,
   type SoulgraphAnalysisResult,
+  type SoulgraphAskResult,
 } from "./soulgraphLifeAnalysis";
 
 export interface LifeAdvisorContext {
@@ -89,6 +89,7 @@ export async function runLifeAdvisorAsk(input: {
   userId?: string;
   today?: unknown;
   timezoneOffsetMinutes?: unknown;
+  language?: unknown;
   question?: unknown;
   context?: LifeAdvisorContext;
   options?: AdvisorOptions;
@@ -110,17 +111,17 @@ export async function runLifeAdvisorAsk(input: {
   }
 
   const timezoneOffsetMinutes = readOffset(input.timezoneOffsetMinutes);
-  const advisorInput = mapSoulgraphToAdvisorInput({
-    today: readToday(input.today, timezoneOffsetMinutes),
-    timezoneOffsetMinutes,
-    events: input.context.events,
-    tasks: input.context.tasks,
-    profile: input.context.profile,
-    question: hintQuestionForEngine(question),
-  });
 
   try {
-    const result: AskResult = await askAdvisor(advisorInput, input.options ?? advisorOptions());
+    const result: SoulgraphAskResult = await askSoulgraphAdvisor({
+      today: readToday(input.today, timezoneOffsetMinutes),
+      timezoneOffsetMinutes,
+      language: readAnalysisLanguage(input.language),
+      events: input.context.events,
+      tasks: input.context.tasks,
+      profile: input.context.profile,
+      question,
+    }, input.options ?? advisorOptions());
     return {
       status: 200,
       body: {
@@ -164,6 +165,7 @@ export function createLifeAdvisorHandlers(deps: {
         userId,
         today: req.body?.today,
         timezoneOffsetMinutes: req.body?.timezoneOffsetMinutes,
+        language: req.body?.language,
         question: req.body?.question,
         context,
       });

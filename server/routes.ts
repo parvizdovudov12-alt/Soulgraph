@@ -1143,6 +1143,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           text: task.text,
           impact: task.impact,
           completedDates: task.completedDates,
+          missedDates: task.missedDates,
           createdAt: task.createdAt,
         })),
       };

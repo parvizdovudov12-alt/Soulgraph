@@ -166,7 +166,8 @@ test("ask answers from the journal and rejects an empty question", async () => {
     const body = await response.json();
     assert.equal(response.status, 200);
     assert.equal(body.source, "engine");
-    assert.match(body.reply.answer, /спорт/i);
+    assert.match(body.reply.answer, /спорт|тренир/i);
+    assert.match(body.reply.answer, /Бегать|цел|сил/i);
   });
 });
 
