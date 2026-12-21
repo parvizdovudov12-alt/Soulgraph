@@ -22,6 +22,7 @@ import { PortfolioSection } from "@/components/control-panel/PortfolioSection";
 import { analyzeGoalProgress } from "@/lib/goalCoach";
 import { useLanguage } from "@/lib/i18n";
 import { calculateLevelProgress } from "@/lib/levelSystem";
+import { useLifeAdvisor } from "@/hooks/useLifeAdvisor";
 import { getLocalDayKey, getPreviousLocalDayKey, mergeDashboardEvents, normalizeTaskImpact, readLocalDashboardState, updateLocalDashboardState, type DailyTask, type TaskImpact } from "@/lib/localDashboardState";
 interface DashboardProps {
   onOpenFriends?: () => void;
@@ -47,6 +48,7 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
   const [overdueCheckKey, setOverdueCheckKey] = useState<string | null>(null);
   const [goalEditorToken, setGoalEditorToken] = useState(0);
   const [chartFocus, setChartFocus] = useState(false);
+  const advisor = useLifeAdvisor(isAuthenticated);
 
   const t =
     language === "ru"
@@ -877,6 +879,10 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
             setNewsModalType("negative");
             setNewsModalOpen(true);
           }}
+          onAnalyzeAi={() => {
+            void advisor.openAndRun();
+          }}
+          aiLoading={advisor.isLoadingAdvisor}
           onFullscreen={() => setChartFocus((current) => !current)}
           chartFocused={chartFocus}
           afterChart={(
@@ -939,6 +945,10 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
                 setNewsModalType("negative");
                 setNewsModalOpen(true);
               }}
+              onAnalyzeAi={() => {
+                void advisor.openAndRun();
+              }}
+              aiLoading={advisor.isLoadingAdvisor}
             />
           )}
           totalAssets={totalAssets}
@@ -984,6 +994,7 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
           onDeleteDailyTask={handleDeleteDailyTask}
           onToggleDailyTaskPin={handleToggleDailyTaskPin}
           onReorderDailyTasks={handleReorderDailyTasks}
+          advisor={advisor}
         />
         </div>
       </div>

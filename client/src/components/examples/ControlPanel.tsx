@@ -2,8 +2,10 @@
 import ControlPanel from "../ControlPanel";
 import { momentumFromAnalysis } from "@shared/goalMomentum";
 import { analyzeGoalProgress } from "@/lib/goalCoach";
+import { useLifeAdvisor } from "@/hooks/useLifeAdvisor";
 
 export default function ControlPanelExample() {
+  const advisor = useLifeAdvisor(false);
   const [visibleStates, setVisibleStates] = useState({
     mental: true,
     physical: true,
@@ -51,6 +53,7 @@ export default function ControlPanelExample() {
         onDeleteDailyTask={() => undefined}
         onToggleDailyTaskPin={() => undefined}
         onReorderDailyTasks={() => undefined}
+        advisor={advisor}
       />
     </div>
   );

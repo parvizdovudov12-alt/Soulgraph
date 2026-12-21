@@ -20,6 +20,8 @@ export function ExchangeActionDock({
   quickDisabled,
   onPositive,
   onNegative,
+  onAnalyzeAi,
+  aiLoading = false,
   className = "",
   testIdSuffix = "",
 }: {
@@ -27,6 +29,8 @@ export function ExchangeActionDock({
   quickDisabled?: boolean;
   onPositive: () => void;
   onNegative: () => void;
+  onAnalyzeAi?: () => void;
+  aiLoading?: boolean;
   className?: string;
   testIdSuffix?: string;
 }) {
@@ -35,20 +39,37 @@ export function ExchangeActionDock({
   const dense = testIdSuffix === "-desktop";
   const good = language === "ru" ? "+ Хорошее" : "+ Good";
   const bad = language === "ru" ? "− Плохое" : "− Bad";
+  const analyze = language === "ru" ? "Анализ AI" : "AI analysis";
+  const analyzing = language === "ru" ? "Анализ…" : "Analyzing…";
 
   return (
     <div className={className} data-testid={`exchange-action-dock${testIdSuffix}`}>
       <QuickLogBar compact dense={dense} wrap={dense} onLog={onQuickLog} disabled={quickDisabled} />
-      <div className={dense ? "flex shrink-0 items-center gap-1.5 px-2 pb-2 pt-1" : "flex shrink-0 items-center gap-2 px-3 pb-[max(0.6rem,env(safe-area-inset-bottom))] pt-1"}>
-        <button type="button" className={`${dense ? "h-8 text-[12px]" : "h-11 text-[14px]"} min-w-0 flex-1 whitespace-nowrap rounded-full bg-[#20b26c] px-3 font-semibold text-black`} onClick={onPositive} data-testid={`button-exchange-positive${testIdSuffix}`}>
-          {good}
-        </button>
-        <div className={`flex shrink-0 items-center justify-center gap-1 rounded-full bg-[#1e2329] font-mono ${dense ? "h-8 w-16 text-[12px]" : "h-11 w-[4.5rem] text-[13px]"}`} data-testid={`exchange-impact${testIdSuffix}`}>
+      <div className={`flex justify-center ${dense ? "px-2 pt-0.5" : "px-3 pt-0.5"}`}>
+        <div className={`flex shrink-0 items-center justify-center gap-1 rounded-full bg-[#1e2329] font-mono ${dense ? "h-6 w-14 text-[11px]" : "h-7 w-16 text-[12px]"}`} data-testid={`exchange-impact${testIdSuffix}`}>
           <button type="button" className="px-1 text-[#848e9c]" onClick={() => setImpact((value) => Math.max(1, value - 1))} aria-label="-">−</button>
           <span>{impact}</span>
           <button type="button" className="px-1 text-[#848e9c]" onClick={() => setImpact((value) => Math.min(10, value + 1))} aria-label="+">+</button>
         </div>
-        <button type="button" className={`${dense ? "h-8 text-[12px]" : "h-11 text-[14px]"} min-w-0 flex-1 whitespace-nowrap rounded-full bg-[#f6465d] px-3 font-semibold text-white`} onClick={onNegative} data-testid={`button-exchange-negative${testIdSuffix}`}>
+      </div>
+      <div className={dense ? "flex shrink-0 items-center gap-1.5 px-2 pb-2 pt-1" : "flex shrink-0 items-center gap-1.5 px-3 pb-[max(0.6rem,env(safe-area-inset-bottom))] pt-1"}>
+        <button type="button" className={`${dense ? "h-8 text-[12px]" : "h-11 text-[14px]"} min-w-0 flex-1 whitespace-nowrap rounded-full bg-[#20b26c] px-2 font-semibold text-black`} onClick={onPositive} data-testid={`button-exchange-positive${testIdSuffix}`}>
+          {good}
+        </button>
+        {onAnalyzeAi ? (
+          <button
+            type="button"
+            className={`${dense ? "h-8 min-w-[4.6rem] px-1.5 text-[10px]" : "h-11 min-w-[5.4rem] px-2 text-[11px]"} shrink-0 whitespace-nowrap rounded-full border border-[#f0b90b]/55 bg-[#2a2410] font-semibold text-[#f0b90b] disabled:opacity-60`}
+            onClick={onAnalyzeAi}
+            disabled={aiLoading}
+            aria-busy={aiLoading}
+            aria-label={analyze}
+            data-testid={`button-exchange-ai-analysis${testIdSuffix}`}
+          >
+            {aiLoading ? analyzing : analyze}
+          </button>
+        ) : null}
+        <button type="button" className={`${dense ? "h-8 text-[12px]" : "h-11 text-[14px]"} min-w-0 flex-1 whitespace-nowrap rounded-full bg-[#f6465d] px-2 font-semibold text-white`} onClick={onNegative} data-testid={`button-exchange-negative${testIdSuffix}`}>
           {bad}
         </button>
       </div>
@@ -78,6 +99,8 @@ interface ExchangeScreenProps {
   quickDisabled?: boolean;
   onPositive: () => void;
   onNegative: () => void;
+  onAnalyzeAi?: () => void;
+  aiLoading?: boolean;
   onFullscreen?: () => void;
   chartFocused?: boolean;
   afterChart?: ReactNode;
@@ -109,6 +132,8 @@ export function ExchangeScreen({
   quickDisabled,
   onPositive,
   onNegative,
+  onAnalyzeAi,
+  aiLoading,
   onFullscreen,
   chartFocused = false,
   afterChart,
@@ -424,6 +449,8 @@ export function ExchangeScreen({
         quickDisabled={quickDisabled}
         onPositive={onPositive}
         onNegative={onNegative}
+        onAnalyzeAi={onAnalyzeAi}
+        aiLoading={aiLoading}
       />
       <p className="sr-only">{copy.impact}</p>
     </section>
