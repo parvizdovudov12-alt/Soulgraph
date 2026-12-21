@@ -1,13 +1,10 @@
-import { useState } from "react";
 import { ChevronDown, Target } from "lucide-react";
-import { apiRequest } from "@/lib/queryClient";
-import { getLocalDayKey } from "@/lib/localDashboardState";
 import { useLanguage } from "@/lib/i18n";
 import { usePremiumSubscription } from "@/lib/premium";
+import type { LifeAdvisorController } from "@/hooks/useLifeAdvisor";
 import type {
   ControlPanelText,
   LifeAdvisorAnalysisResult,
-  LifeAdvisorAskResult,
   LifeAdvisorItem,
 } from "./types";
 
@@ -18,28 +15,12 @@ interface AiSubscriptionSectionProps {
   eventCount: number;
   onAddEvent: () => void;
   onSetGoal: () => void;
+  advisor: LifeAdvisorController;
 }
 
 function goalButtonLabel(label: string) {
   if (label === "Set goal" || label === "Edit goal") return "Set goal";
   return "Поставить цель";
-}
-
-function advisorClock(language: "ru" | "en") {
-  return {
-    today: getLocalDayKey(),
-    timezoneOffsetMinutes: new Date().getTimezoneOffset(),
-    language,
-  };
-}
-
-function describeAdvisorError(error: Error, language: "ru" | "en") {
-  if (error.message.startsWith("401")) {
-    return language === "ru" ? "Войдите, чтобы советник разобрал ваш журнал." : "Sign in so the advisor can review your journal.";
-  }
-  return language === "ru"
-    ? "Не удалось получить разбор. Попробуйте ещё раз чуть позже."
-    : "Could not load the review. Please try again in a moment.";
 }
 
 export interface PremiumModel {
@@ -143,68 +124,27 @@ export function AiSubscriptionSection({
   eventCount,
   onAddEvent,
   onSetGoal,
+  advisor,
 }: AiSubscriptionSectionProps) {
   const { language } = useLanguage();
-  const [open, setOpen] = useState(false);
-  const [advisorResult, setAdvisorResult] = useState<LifeAdvisorAnalysisResult | null>(null);
-  const [advisorError, setAdvisorError] = useState<string | null>(null);
-  const [isLoadingAdvisor, setIsLoadingAdvisor] = useState(false);
-  const [question, setQuestion] = useState("");
-  const [askError, setAskError] = useState<string | null>(null);
-  const [askAnswer, setAskAnswer] = useState<string | null>(null);
-  const [isAsking, setIsAsking] = useState(false);
+  const {
+    open,
+    setOpen,
+    advisorResult,
+    advisorError,
+    isLoadingAdvisor,
+    question,
+    setQuestion,
+    askError,
+    askAnswer,
+    isAsking,
+    runAdvisor,
+    askAdvisor,
+  } = advisor;
   const hasEvents = eventCount > 0;
   const starterSteps = [t.aiStarter1, t.aiStarter2, t.aiStarter3];
   const aiTitle = language === "ru" ? "Анализ AI" : "AI analysis";
   const loading = isLoadingAdvisor;
-
-  const runAdvisor = async () => {
-    if (!isAuthenticated) {
-      setAdvisorError(t.aiNeedAuth);
-      return;
-    }
-
-    setIsLoadingAdvisor(true);
-    setAdvisorError(null);
-    try {
-      const response = await apiRequest("POST", "/api/life-advisor/analyze", advisorClock(language));
-      const result = await response.json() as LifeAdvisorAnalysisResult;
-      setAdvisorResult(result);
-    } catch (error) {
-      setAdvisorResult(null);
-      setAdvisorError(describeAdvisorError(error instanceof Error ? error : new Error("advisor failed"), language));
-    } finally {
-      setIsLoadingAdvisor(false);
-    }
-  };
-
-  const askAdvisor = async () => {
-    const trimmed = question.trim();
-    if (!trimmed) {
-      setAskError(t.aiAskEmpty);
-      return;
-    }
-    if (!isAuthenticated) {
-      setAskError(t.aiNeedAuth);
-      return;
-    }
-
-    setIsAsking(true);
-    setAskError(null);
-    try {
-      const response = await apiRequest("POST", "/api/life-advisor/ask", {
-        ...advisorClock(language),
-        question: trimmed,
-      });
-      const result = await response.json() as LifeAdvisorAskResult;
-      setAskAnswer(result.reply.answer);
-    } catch (error) {
-      setAskAnswer(null);
-      setAskError(describeAdvisorError(error instanceof Error ? error : new Error("advisor failed"), language));
-    } finally {
-      setIsAsking(false);
-    }
-  };
 
   return (
     <section className="border-t border-white/10" data-testid="ai-subscription-section">

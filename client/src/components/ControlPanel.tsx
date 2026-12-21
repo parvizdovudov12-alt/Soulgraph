@@ -7,6 +7,7 @@ import { ProfileSection } from "./control-panel/ProfileSection";
 import { getControlPanelText, getPeriodActionLabel, getPeriodShortLabel } from "./control-panel/translations";
 import { useTwoFactor } from "./control-panel/useTwoFactor";
 import type { ControlPanelProps } from "./control-panel/types";
+import type { LifeAdvisorController } from "@/hooks/useLifeAdvisor";
 export type { AiGoalAnalysisResult } from "./control-panel/types";
 
 export default function ControlPanel({
@@ -43,7 +44,8 @@ export default function ControlPanel({
   onReorderDailyTasks,
   leading,
   footer,
-}: ControlPanelProps & { leading?: ReactNode; footer?: ReactNode }) {
+  advisor,
+}: ControlPanelProps & { leading?: ReactNode; footer?: ReactNode; advisor: LifeAdvisorController }) {
   const { language } = useLanguage();
   const [draftGoal, setDraftGoal] = useState(goal);
   const [draftDisplayName, setDraftDisplayName] = useState(profileDisplayName ?? "");
@@ -174,6 +176,7 @@ export default function ControlPanel({
             eventCount={Array.isArray(news) ? news.length : 0}
             onAddEvent={onAddPositiveNews}
             onSetGoal={() => setGoalEditorKick((current) => current + 1)}
+            advisor={advisor}
           />
         </section>
       </div>
