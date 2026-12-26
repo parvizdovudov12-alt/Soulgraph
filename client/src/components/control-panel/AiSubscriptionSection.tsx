@@ -5,7 +5,6 @@ import type { LifeAdvisorController } from "@/hooks/useLifeAdvisor";
 import type {
   ControlPanelText,
   LifeAdvisorAnalysisResult,
-  LifeAdvisorItem,
 } from "./types";
 
 interface AiSubscriptionSectionProps {
@@ -163,8 +162,8 @@ export function AiSubscriptionSection({
             <div className="space-y-2.5 border-t border-white/10 px-3 py-2.5">
               <p className="text-[11px] leading-snug text-[#848e9c]">
                 {language === "ru"
-                  ? "Разбор отвечает на два вопроса: что вы делаете не так и что нужно делать дальше. Если модель недоступна, остаётся локальный разбор по вашим событиям."
-                  : "The review answers two questions: what you are doing wrong, and what to do next. If the model is unavailable, a local review of your events is shown instead."}
+                  ? "Я скажу прямо, что сейчас не так и что делать дальше. Если модель недоступна, останется локальный разбор по твоим событиям."
+                  : "I will tell you straight what is off right now and what to do next. If the model is unavailable, a local review of your events is shown instead."}
               </p>
 
               {!isAuthenticated ? (
@@ -274,45 +273,20 @@ function AdvisorAnalysisView({
   const ru = language === "ru";
   return (
     <div className="rounded-md border border-white/10 bg-white/[0.03] p-2.5" data-testid="ai-advisor-results">
-      <AnalysisBlock
-        title={ru ? "Что я делаю не так" : "What I am doing wrong"}
-        items={analysis.mistakes}
-        testId="ai-advisor-mistakes"
-      />
-      <AnalysisBlock
-        title={ru ? "Что нужно делать дальше" : "What to do next"}
-        items={analysis.nextSteps}
-        testId="ai-advisor-next-steps"
-      />
+      {analysis.mistakes ? (
+        <p className="text-[12px] leading-relaxed text-[#eaecef]" data-testid="ai-advisor-mistakes">
+          {analysis.mistakes}
+        </p>
+      ) : null}
+      {analysis.nextSteps ? (
+        <p className="mt-2 text-[12px] leading-relaxed text-[#eaecef]" data-testid="ai-advisor-next-steps">
+          {analysis.nextSteps}
+        </p>
+      ) : null}
       <p className="mt-2 text-[10px] uppercase tracking-wide text-[#848e9c]">
         {analysis.source === "engine+llm" ? t.aiSourceLlm : t.aiSourceEngine}
       </p>
-    </div>
-  );
-}
-
-function AnalysisBlock({
-  title,
-  items,
-  testId,
-}: {
-  title: string;
-  items: LifeAdvisorItem[];
-  testId: string;
-}) {
-  if (items.length === 0) return null;
-
-  return (
-    <div className="mt-2 first:mt-0" data-testid={testId}>
-      <p className="text-[11px] font-semibold leading-snug text-white">{title}</p>
-      <div className="mt-1.5 space-y-1.5">
-        {items.map((item) => (
-          <div key={`${item.title}-${item.detail}`}>
-            <p className="text-[12px] font-medium leading-snug text-white">{item.title}</p>
-            <p className="text-[11px] leading-snug text-[#eaecef]">{item.detail}</p>
-          </div>
-        ))}
-      </div>
+      <span className="sr-only">{ru ? "Что сейчас не так и что делать дальше" : "What is off and what to do next"}</span>
     </div>
   );
 }

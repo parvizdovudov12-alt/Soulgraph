@@ -126,11 +126,12 @@ test("analyze works without any LLM key and uses stored journal data", async () 
     assert.equal(response.status, 200);
     assert.equal(body.source, "engine");
     assert.equal(body.enhanced, false);
-    assert.ok(Array.isArray(body.analysis.mistakes));
-    assert.ok(Array.isArray(body.analysis.nextSteps));
+    assert.equal(typeof body.analysis.mistakes, "string");
+    assert.equal(typeof body.analysis.nextSteps, "string");
     assert.ok(body.analysis.mistakes.length > 0);
     assert.ok(body.analysis.nextSteps.length > 0);
-    assert.ok(body.analysis.mistakes.some((item: { title: string }) => /сон/i.test(item.title)));
+    assert.match(body.analysis.mistakes, /сон|режим/i);
+    assert.doesNotMatch(body.analysis.mistakes, /«Поздний сон»|Запишите|Добавьте/);
     assert.equal("closer" in body.analysis, false);
     assert.equal("strengths" in body.analysis, false);
     assert.equal(body.snapshot.eventCount, 3);
@@ -164,8 +165,9 @@ test("ask answers from the journal and rejects an empty question", async () => {
     const body = await response.json();
     assert.equal(response.status, 200);
     assert.equal(body.source, "engine");
-    assert.match(body.reply.answer, /спорт|тренир/i);
+    assert.match(body.reply.answer, /движен|спорт|нагрузк/i);
     assert.match(body.reply.answer, /Бегать|цел|сил/i);
+    assert.doesNotMatch(body.reply.answer, /«Тренировка 40 минут»/);
   });
 });
 
@@ -206,6 +208,7 @@ test("empty journal still returns the engine empty-state analysis", async () => 
     assert.equal(body.snapshot.eventCount, 0);
     assert.ok(body.analysis.mistakes.length > 0);
     assert.ok(body.analysis.nextSteps.length > 0);
-    assert.match(body.analysis.mistakes.map((item: { title: string; detail: string }) => `${item.title} ${item.detail}`).join(" "), /мало данных|пуст/i);
+    assert.match(body.analysis.mistakes, /пуст|нет/i);
+    assert.match(body.analysis.nextSteps, /сделай|запиши/i);
   });
 });

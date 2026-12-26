@@ -36,8 +36,8 @@ export interface LifeAdvisorItem {
 }
 
 export interface LifeAdvisorAnalysis {
-  mistakes: LifeAdvisorItem[];
-  nextSteps: LifeAdvisorItem[];
+  mistakes: string;
+  nextSteps: string;
   source: "engine" | "engine+llm";
 }
 
