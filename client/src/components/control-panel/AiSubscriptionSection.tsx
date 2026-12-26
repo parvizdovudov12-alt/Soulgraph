@@ -161,7 +161,11 @@ export function AiSubscriptionSection({
         </button>
         {open ? (
             <div className="space-y-2.5 border-t border-white/10 px-3 py-2.5">
-              <p className="text-[11px] leading-snug text-[#848e9c]">{t.aiAnalyzeHint}</p>
+              <p className="text-[11px] leading-snug text-[#848e9c]">
+                {language === "ru"
+                  ? "Разбор отвечает на два вопроса: что вы делаете не так и что нужно делать дальше. Если модель недоступна, остаётся локальный разбор по вашим событиям."
+                  : "The review answers two questions: what you are doing wrong, and what to do next. If the model is unavailable, a local review of your events is shown instead."}
+              </p>
 
               {!isAuthenticated ? (
                 <p className="text-[12px] leading-snug text-[#eaecef]" data-testid="ai-need-auth">{t.aiNeedAuth}</p>
@@ -213,7 +217,7 @@ export function AiSubscriptionSection({
                 </p>
               ) : null}
 
-              {advisorResult ? <AdvisorAnalysisView t={t} result={advisorResult} /> : null}
+              {advisorResult ? <AdvisorAnalysisView language={language} t={t} result={advisorResult} /> : null}
 
               {isAuthenticated ? (
                 <form
@@ -257,58 +261,50 @@ export function AiSubscriptionSection({
   );
 }
 
-function AdvisorAnalysisView({ t, result }: { t: ControlPanelText; result: LifeAdvisorAnalysisResult }) {
+function AdvisorAnalysisView({
+  language,
+  t,
+  result,
+}: {
+  language: string;
+  t: ControlPanelText;
+  result: LifeAdvisorAnalysisResult;
+}) {
   const analysis = result.analysis;
+  const ru = language === "ru";
   return (
-    <div className="space-y-2" data-testid="ai-advisor-results">
-      <div>
-        <p className="text-[13px] font-semibold leading-snug text-white">{analysis.headline}</p>
-        <p className="mt-1 text-[12px] leading-snug text-[#eaecef]">{analysis.summary}</p>
-        <p className="mt-1 text-[10px] uppercase tracking-wide text-[#848e9c]">
-          {analysis.source === "engine+llm" ? t.aiSourceLlm : t.aiSourceEngine}
-        </p>
-      </div>
-      <ItemList title={t.aiCloser} items={analysis.closer} tone="positive" testId="ai-advisor-closer" />
-      <ItemList title={t.aiFurther} items={analysis.further} tone="negative" testId="ai-advisor-further" />
-      <ItemList title={t.aiAttention} items={analysis.attention} tone="warn" testId="ai-advisor-attention" />
-      <div className="rounded-md border border-white/10 bg-white/[0.03] p-2.5" data-testid="ai-advisor-sides">
-        <p className="text-[10px] font-semibold uppercase tracking-wide text-[#848e9c]">{t.aiStrengthsWeaknesses}</p>
-        <div className="mt-1.5 grid gap-2 sm:grid-cols-2">
-          <ItemList title={t.aiStrengths} items={analysis.strengths} tone="positive" testId="ai-advisor-strengths" nested />
-          <ItemList title={t.aiWeaknesses} items={analysis.weaknesses} tone="negative" testId="ai-advisor-weaknesses" nested />
-        </div>
-      </div>
+    <div className="rounded-md border border-white/10 bg-white/[0.03] p-2.5" data-testid="ai-advisor-results">
+      <AnalysisBlock
+        title={ru ? "Что я делаю не так" : "What I am doing wrong"}
+        items={analysis.mistakes}
+        testId="ai-advisor-mistakes"
+      />
+      <AnalysisBlock
+        title={ru ? "Что нужно делать дальше" : "What to do next"}
+        items={analysis.nextSteps}
+        testId="ai-advisor-next-steps"
+      />
+      <p className="mt-2 text-[10px] uppercase tracking-wide text-[#848e9c]">
+        {analysis.source === "engine+llm" ? t.aiSourceLlm : t.aiSourceEngine}
+      </p>
     </div>
   );
 }
 
-function ItemList({
+function AnalysisBlock({
   title,
   items,
-  tone,
   testId,
-  nested = false,
 }: {
   title: string;
   items: LifeAdvisorItem[];
-  tone: "positive" | "negative" | "warn";
   testId: string;
-  nested?: boolean;
 }) {
   if (items.length === 0) return null;
 
-  const titleClass = tone === "positive" ? "text-[#20b26c]" : tone === "negative" ? "text-[#f6465d]" : "text-[#f0b90b]";
-  const wrapClass = nested
-    ? "min-w-0"
-    : tone === "positive"
-      ? "rounded-md border border-[#20b26c]/30 bg-[#13281f] p-2.5"
-      : tone === "negative"
-        ? "rounded-md border border-[#f6465d]/30 bg-[#2a1518] p-2.5"
-        : "rounded-md border border-[#f0b90b]/30 bg-[#2a2410] p-2.5";
-
   return (
-    <div className={wrapClass} data-testid={testId}>
-      <p className={`text-[10px] font-semibold uppercase tracking-wide ${titleClass}`}>{title}</p>
+    <div className="mt-2 first:mt-0" data-testid={testId}>
+      <p className="text-[11px] font-semibold leading-snug text-white">{title}</p>
       <div className="mt-1.5 space-y-1.5">
         {items.map((item) => (
           <div key={`${item.title}-${item.detail}`}>

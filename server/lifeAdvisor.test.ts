@@ -126,15 +126,13 @@ test("analyze works without any LLM key and uses stored journal data", async () 
     assert.equal(response.status, 200);
     assert.equal(body.source, "engine");
     assert.equal(body.enhanced, false);
-    assert.equal(typeof body.analysis.headline, "string");
-    assert.equal(typeof body.analysis.summary, "string");
-    assert.ok(Array.isArray(body.analysis.closer));
-    assert.ok(Array.isArray(body.analysis.further));
-    assert.ok(Array.isArray(body.analysis.attention));
-    assert.ok(Array.isArray(body.analysis.strengths));
-    assert.ok(Array.isArray(body.analysis.weaknesses));
-    assert.ok(body.analysis.closer.length > 0);
-    assert.ok(body.analysis.further.some((item: { title: string }) => /сон/i.test(item.title)));
+    assert.ok(Array.isArray(body.analysis.mistakes));
+    assert.ok(Array.isArray(body.analysis.nextSteps));
+    assert.ok(body.analysis.mistakes.length > 0);
+    assert.ok(body.analysis.nextSteps.length > 0);
+    assert.ok(body.analysis.mistakes.some((item: { title: string }) => /сон/i.test(item.title)));
+    assert.equal("closer" in body.analysis, false);
+    assert.equal("strengths" in body.analysis, false);
     assert.equal(body.snapshot.eventCount, 3);
     assert.equal(called, false);
     assert.doesNotMatch(JSON.stringify(body), /секрет из браузера/);
@@ -187,8 +185,8 @@ test("LLM enhancement falls back to the local engine on error", async () => {
     assert.equal(response.status, 200);
     assert.equal(body.source, "engine");
     assert.equal(body.enhanced, false);
-    assert.equal(typeof body.analysis.headline, "string");
-    assert.ok(body.analysis.attention.length > 0);
+    assert.ok(body.analysis.mistakes.length > 0);
+    assert.ok(body.analysis.nextSteps.length > 0);
   });
 });
 
@@ -206,8 +204,8 @@ test("empty journal still returns the engine empty-state analysis", async () => 
     const body = await response.json();
     assert.equal(response.status, 200);
     assert.equal(body.snapshot.eventCount, 0);
-    assert.match(body.analysis.headline, /мало данных/i);
-    assert.ok(body.analysis.closer.length > 0);
-    assert.ok(body.analysis.strengths.length > 0);
+    assert.ok(body.analysis.mistakes.length > 0);
+    assert.ok(body.analysis.nextSteps.length > 0);
+    assert.match(body.analysis.mistakes.map((item: { title: string; detail: string }) => `${item.title} ${item.detail}`).join(" "), /мало данных|пуст/i);
   });
 });

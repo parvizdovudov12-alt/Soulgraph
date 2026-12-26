@@ -94,11 +94,15 @@ function restoreEnv() {
   else process.env.GROK_API_KEY = originalGrok;
 }
 
+function analysisText(analysis: { mistakes: Array<{ title: string; detail: string }>; nextSteps: Array<{ title: string; detail: string }> }) {
+  return JSON.stringify(analysis);
+}
+
 afterEach(() => {
   restoreEnv();
 });
 
-test("engine analysis covers closer, further, attention, strengths and weaknesses from real events", async () => {
+test("engine analysis answers what is going wrong and what to do next from real events", async () => {
   delete process.env.OPENAI_API_KEY;
   delete process.env.XAI_API_KEY;
   delete process.env.GROK_API_KEY;
@@ -115,14 +119,15 @@ test("engine analysis covers closer, further, attention, strengths and weaknesse
   assert.equal(result.analysis.source, "engine");
   assert.equal(result.snapshot.eventCount, 3);
   assert.ok(result.snapshot.lifeIndex !== 0);
-  assert.ok(result.analysis.closer.some((item) => /пробежка|работа/i.test(item.title)));
-  assert.ok(result.analysis.further.some((item) => /три ночи/i.test(item.title)));
-  assert.ok(result.analysis.attention.length > 0);
-  assert.ok(result.analysis.strengths.length > 0);
-  assert.ok(result.analysis.weaknesses.length > 0);
-  assert.match(result.analysis.summary, /Бегать по утрам/);
-  assert.match(JSON.stringify(result.analysis), /Бегать по утрам/);
-  assert.doesNotMatch(JSON.stringify(result.analysis), /Событие поднимает индекс|Это совпадает с движением к цели/);
+  assert.ok(result.analysis.mistakes.some((item) => /три ночи/i.test(item.title)));
+  assert.ok(result.analysis.nextSteps.length > 0);
+  assert.match(analysisText(result.analysis), /Бегать по утрам/);
+  assert.equal("closer" in result.analysis, false);
+  assert.equal("further" in result.analysis, false);
+  assert.equal("attention" in result.analysis, false);
+  assert.equal("strengths" in result.analysis, false);
+  assert.equal("weaknesses" in result.analysis, false);
+  assert.doesNotMatch(analysisText(result.analysis), /Событие поднимает индекс|Это совпадает с движением к цели/);
 });
 
 test("fallback explains cause and effect against a product goal", async () => {
@@ -141,19 +146,14 @@ test("fallback explains cause and effect against a product goal", async () => {
     }],
   }, { enableLlm: false });
 
-  const closer = result.analysis.closer.map((item) => `${item.title} ${item.detail}`).join(" ");
-  const further = result.analysis.further.map((item) => `${item.title} ${item.detail}`).join(" ");
-  const attention = result.analysis.attention.map((item) => `${item.title} ${item.detail}`).join(" ");
+  const mistakes = result.analysis.mistakes.map((item) => `${item.title} ${item.detail}`).join(" ");
+  const nextSteps = result.analysis.nextSteps.map((item) => `${item.title} ${item.detail}`).join(" ");
 
-  assert.match(closer, /Подключил ИИ/);
-  assert.match(closer, /ключевая возможность|по существу/i);
-  assert.match(closer, /Тренировка/);
-  assert.match(closer, /сил|ясност|мозгов/i);
-  assert.match(further, /3 ночи|три ночи/i);
-  assert.match(further, /фокус|недосып|сил/i);
-  assert.match(attention, /восстанов|сон|лечь|сил/i);
+  assert.match(mistakes, /3 ночи|три ночи/i);
+  assert.match(mistakes, /фокус|недосып|сил/i);
+  assert.match(nextSteps, /восстанов|сон|лечь|сил/i);
   assert.equal(result.snapshot.stage, "recover");
-  assert.doesNotMatch(JSON.stringify(result.analysis), /\+8 Mental|поднимает индекс/);
+  assert.doesNotMatch(analysisText(result.analysis), /\+8 Mental|поднимает индекс/);
 });
 
 test("after core product work without sleep debt the next stage is distribution", async () => {
@@ -166,10 +166,10 @@ test("after core product work without sleep debt the next stage is distribution"
   }, { enableLlm: false });
 
   assert.equal(result.snapshot.stage, "distribute");
-  assert.match(result.analysis.attention.map((item) => item.detail).join(" "), /маркетинг|пользовател|канал/i);
+  assert.match(result.analysis.nextSteps.map((item) => item.detail).join(" "), /маркетинг|пользовател|канал/i);
 });
 
-test("empty journal still returns all four requested sections", async () => {
+test("empty journal still returns both requested answers", async () => {
   const journal = prepareJournal({
     today: "2026-12-19",
     language: "ru",
@@ -177,12 +177,9 @@ test("empty journal still returns all four requested sections", async () => {
     profile: { goal: null },
   });
   const analysis = buildEngineAnalysis(journal, buildSnapshot(journal));
-  assert.match(analysis.headline, /мало данных/i);
-  assert.equal(analysis.closer.length > 0, true);
-  assert.equal(analysis.further.length > 0, true);
-  assert.equal(analysis.attention.length > 0, true);
-  assert.equal(analysis.strengths.length > 0, true);
-  assert.equal(analysis.weaknesses.length > 0, true);
+  assert.equal(analysis.mistakes.length > 0, true);
+  assert.equal(analysis.nextSteps.length > 0, true);
+  assert.match(analysis.mistakes.map((item) => `${item.title} ${item.detail}`).join(" "), /мало данных|пуст/i);
 });
 
 test("english analysis stays in English and keeps the goal in view", async () => {
@@ -194,12 +191,12 @@ test("english analysis stays in English and keeps the goal in view", async () =>
     profile: { goal: "Run in the morning" },
   }, { enableLlm: false });
 
-  assert.match(result.analysis.summary, /Run in the morning/);
-  assert.doesNotMatch(result.analysis.headline, /Индекс|цель/);
-  assert.match(result.analysis.closer.map((item) => item.detail).join(" "), /goal|toward|moves/i);
+  assert.match(analysisText(result.analysis), /Run in the morning/);
+  assert.doesNotMatch(analysisText(result.analysis), /Индекс|цель/);
+  assert.match(result.analysis.mistakes.map((item) => item.detail).join(" "), /goal|away|pulls/i);
 });
 
-test("analysis prompt sends goal, chronology, tasks and asks for causal stage-aware reasoning", () => {
+test("analysis prompt sends goal, chronology, tasks and asks for the two questions", () => {
   const journal = prepareJournal({
     today: "2026-12-19",
     language: "ru",
@@ -220,14 +217,21 @@ test("analysis prompt sends goal, chronology, tasks and asks for causal stage-aw
     goal: { title: string; stage: string };
     recentEvents: Array<{ text: string }>;
     tasks: { history: Array<{ text: string }> };
+    schema: { mistakes: unknown; nextSteps: unknown };
   };
 
+  assert.match(prompt.system, /What am I doing wrong/i);
+  assert.match(prompt.system, /What should I do next/i);
   assert.match(prompt.system, /cause and effect|причин/i);
-  assert.match(prompt.system, /indirect/i);
-  assert.match(prompt.system, /stage/i);
+  assert.match(prompt.system, /sleep, energy, focus/i);
+  assert.match(prompt.system, /stage-aware/i);
+  assert.match(prompt.system, /mistakes and nextSteps/);
+  assert.doesNotMatch(prompt.system, /closer, further, attention, strengths, weaknesses/);
   assert.equal(payload.goal.title, "Доделать Soulgraph");
   assert.equal(payload.recentEvents.at(-1)?.text, "Лёг спать в 3 ночи");
   assert.equal(payload.tasks.history[0]?.text, "Закрыть баг оплаты");
+  assert.ok(payload.schema.mistakes);
+  assert.ok(payload.schema.nextSteps);
 });
 
 test("LLM enhancement falls back to the engine when the model fails", async () => {
@@ -246,8 +250,8 @@ test("LLM enhancement falls back to the engine when the model fails", async () =
 
   assert.equal(result.enhanced, false);
   assert.equal(result.analysis.source, "engine");
-  assert.ok(result.analysis.closer.length > 0);
-  assert.ok(result.analysis.weaknesses.length > 0);
+  assert.ok(result.analysis.mistakes.length > 0);
+  assert.ok(result.analysis.nextSteps.length > 0);
 });
 
 test("LLM enhancement uses OPENAI_MODEL, OPENAI_BASE_URL and enough output tokens", async () => {
@@ -259,13 +263,8 @@ test("LLM enhancement uses OPENAI_MODEL, OPENAI_BASE_URL and enough output token
 
   const calls: Array<{ url: string; model: string; maxTokens: number; system: string }> = [];
   const payload = {
-    headline: "ИИ уже подключён, цель сдвинулась",
-    summary: "Подключение ИИ закрыло ключевой кусок продукта, дальше нужен выход к людям.",
-    closer: [{ title: "Подключил ИИ", detail: "Ключевая возможность продукта уже работает." }],
-    further: [{ title: "Лёг спать в 3 ночи", detail: "Недосып съест завтрашний фокус." }],
-    attention: [{ title: "Пора к пользователям", detail: "После сборки следующий этап — маркетинг и первые люди." }],
-    strengths: [{ title: "Прямой прогресс", detail: "Подключение ИИ — опора цели." }],
-    weaknesses: [{ title: "Сон", detail: "Поздний сон уже повторяется как риск." }],
+    mistakes: [{ title: "Лёг спать в 3 ночи", detail: "Недосып съест завтрашний фокус." }],
+    nextSteps: [{ title: "Пора к пользователям", detail: "После сборки следующий этап — маркетинг и первые люди." }],
   };
 
   const result = await analyzeSoulgraphLife({
@@ -294,7 +293,8 @@ test("LLM enhancement uses OPENAI_MODEL, OPENAI_BASE_URL and enough output token
 
   assert.equal(result.enhanced, true);
   assert.equal(result.analysis.source, "engine+llm");
-  assert.equal(result.analysis.headline, "ИИ уже подключён, цель сдвинулась");
+  assert.equal(result.analysis.mistakes[0]?.title, "Лёг спать в 3 ночи");
+  assert.equal(result.analysis.nextSteps[0]?.title, "Пора к пользователям");
   assert.equal(calls[0]?.model, "gpt-4.1-mini");
   assert.equal(calls[0]?.maxTokens >= 2000, true);
   assert.match(calls[0]?.url ?? "", /api\.proxyapi\.ru\/openai\/v1\/chat\/completions/);
