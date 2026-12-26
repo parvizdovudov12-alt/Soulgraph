@@ -164,6 +164,7 @@ export async function createSoulgraphApp(options: SoulgraphAppOptions = {}) {
   app.use("/api/auth/nonce", authRateLimiter);
   app.use("/api/payments/telegram/create-invoice", paymentRateLimiter);
   app.use("/api/payments/telegram/webhook", paymentRateLimiter);
+  app.use("/api/subscriptions/telegram/webhook", paymentRateLimiter);
   app.use("/api/goal-analysis/ai", aiRateLimiter);
   app.use("/api/life-advisor/analyze", aiRateLimiter);
   app.use("/api/life-advisor/ask", aiRateLimiter);
