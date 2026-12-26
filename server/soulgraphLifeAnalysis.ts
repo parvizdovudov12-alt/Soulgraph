@@ -8,12 +8,8 @@ import {
   type SoulgraphAdvisorTask,
 } from "./soulgraphAdvisorAdapter";
 import {
-  buildAskAnswer,
+  classifyEvent,
   inferGoalStage,
-  rankCloser,
-  rankFurther,
-  reasoningCopy,
-  stageAdvice,
   type GoalReasoningInput,
   type ReasoningTask,
 } from "./soulgraphGoalReasoning";
@@ -29,13 +25,8 @@ export interface SoulgraphAnalysisItem {
 }
 
 export interface SoulgraphLifeAnalysis {
-  headline: string;
-  summary: string;
-  closer: SoulgraphAnalysisItem[];
-  further: SoulgraphAnalysisItem[];
-  attention: SoulgraphAnalysisItem[];
-  strengths: SoulgraphAnalysisItem[];
-  weaknesses: SoulgraphAnalysisItem[];
+  mistakes: string;
+  nextSteps: string;
   source: AdviceSource;
 }
 
@@ -137,7 +128,7 @@ export async function askSoulgraphAdvisor(
   const journal = prepareJournal(input);
   const snapshot = buildSnapshot(journal);
   const localAnalysis = buildEngineAnalysis(journal, snapshot);
-  const localAnswer = buildAskAnswer(toReasoningInput(journal, snapshot), input.question, localAnalysis);
+  const localAnswer = buildLocalAskAnswer(journal, snapshot, localAnalysis, input.question);
   const enhanced = await enhanceAnswer(localAnswer, journal, snapshot, localAnalysis, input.question, options);
   return {
     reply: enhanced.payload,
@@ -236,179 +227,17 @@ export function buildSnapshot(journal: PreparedJournal): SoulgraphAnalysisSnapsh
 }
 
 export function buildEngineAnalysis(journal: PreparedJournal, snapshot: SoulgraphAnalysisSnapshot): SoulgraphLifeAnalysis {
-  const copy = reasoningCopy(journal.language);
   const reasoning = toReasoningInput(journal, snapshot);
   const stage = inferGoalStage(reasoning);
-  const advice = stageAdvice(reasoning, stage);
+  const pattern = readPattern(journal, snapshot, stage);
 
   if (snapshot.eventCount === 0) {
-    return emptyAnalysis(journal, advice);
-  }
-
-  const closerJudged = rankCloser(journal.events, journal.goal, journal.language).slice(0, 4);
-  const furtherJudged = rankFurther(journal.events, journal.goal, journal.language).slice(0, 4);
-  const repeatedPositives = repeatedTexts(closerJudged.map((item) => item.event));
-  const repeatedNegatives = repeatedTexts(furtherJudged.map((item) => item.event));
-  const pendingTasks = journal.tasks.filter((task) => task.pendingToday || task.overdue);
-  const supportEvent = closerJudged.find((item) => item.kind === "training" || item.kind === "sleep_good" || item.kind === "rest");
-  const directEvent = closerJudged.find((item) => item.kind === "ai_connect" || item.kind === "product_build" || item.kind === "deep_work" || item.kind === "marketing" || item.kind === "training");
-
-  const closer: SoulgraphAnalysisItem[] = closerJudged.map((item) => ({
-    title: item.title,
-    detail: item.detail,
-    eventId: item.event.id,
-  }));
-  if (closer.length === 0) {
-    closer.push({
-      title: journal.language === "en" ? "No clear step toward the goal yet" : "Пока нет явного шага к цели",
-      detail: journal.goal
-        ? (journal.language === "en"
-          ? `The latest entries do not yet show a clear move toward “${journal.goal}”. One concrete action on the goal itself will change that.`
-          : `В последних записях пока нет ясного хода к «${journal.goal}». Ситуацию меняет одно конкретное действие по самой цели.`)
-        : (journal.language === "en"
-          ? "The journal has no clear lift yet. One repeatable useful step is enough to start."
-          : "В журнале пока нет явного подъёма. Для старта хватит одного повторяемого полезного шага."),
-    });
-  }
-
-  const further: SoulgraphAnalysisItem[] = furtherJudged.map((item) => ({
-    title: item.title,
-    detail: item.detail,
-    eventId: item.event.id,
-  }));
-  if (further.length === 0) {
-    further.push({
-      title: journal.language === "en" ? "No clear pullback yet" : "Явного отката не видно",
-      detail: journal.goal
-        ? (journal.language === "en"
-          ? `The journal does not yet show a habit that clearly pulls away from “${journal.goal}”. Keep logging slips honestly so a leak cannot hide.`
-          : `В журнале пока нет привычки, которая явно отдаляет от «${journal.goal}». Срывы тоже стоит записывать, иначе утечка останется незаметной.`)
-        : (journal.language === "en"
-          ? "There are almost no negative events. Keep the useful rhythm from breaking."
-          : "Отрицательных событий почти нет. Следите, чтобы полезный ритм не оборвался."),
-    });
-  }
-
-  const attention: SoulgraphAnalysisItem[] = [
-    { title: advice.title, detail: advice.detail },
-  ];
-  if (pendingTasks.length > 0 && stage !== "execute") {
-    attention.push({
-      title: journal.language === "en" ? "Close the open daily tasks" : "Закройте открытые ежедневные задачи",
-      detail: copy.weakTasks(pendingTasks.map((task) => task.text).slice(0, 3), journal.goal),
-    });
-  }
-  if (repeatedNegatives[0] && stage !== "recover") {
-    attention.push({
-      title: journal.language === "en" ? "Stop the repeating leak" : "Остановите повторяющуюся утечку",
-      detail: copy.weakLeak(repeatedNegatives[0].text, repeatedNegatives[0].count, journal.goal),
-    });
-  }
-  if (snapshot.eventCount < 4) {
-    attention.push({
-      title: journal.language === "en" ? "The sample is still short" : "Выборка ещё короткая",
-      detail: journal.language === "en"
-        ? `This review uses ${snapshot.eventCount} event${snapshot.eventCount === 1 ? "" : "s"}. The next few honest entries will make the stage and the next step much clearer.`
-        : `Сейчас в разборе ${snapshot.eventCount} ${snapshot.eventCount === 1 ? "событие" : snapshot.eventCount < 5 ? "события" : "событий"}. Ещё несколько честных записей сделают этап и следующий шаг гораздо яснее.`,
-    });
-  }
-
-  const strengths: SoulgraphAnalysisItem[] = [];
-  if (repeatedPositives[0]) {
-    strengths.push({
-      title: journal.language === "en" ? "A useful action is already repeating" : "Полезное действие уже повторяется",
-      detail: copy.strengthHabit(repeatedPositives[0].text, repeatedPositives[0].count, journal.goal),
-    });
-  }
-  if (directEvent) {
-    strengths.push({
-      title: journal.language === "en" ? "There is a direct foothold" : "Есть прямая опора",
-      detail: copy.strengthDirect(directEvent.title, journal.goal),
-    });
-  }
-  if (supportEvent && supportEvent.title !== directEvent?.title) {
-    strengths.push({
-      title: journal.language === "en" ? "Recovery is feeding the work" : "Восстановление кормит работу",
-      detail: copy.strengthSupport(supportEvent.title, journal.goal),
-    });
-  }
-  if (snapshot.streak >= 3) {
-    strengths.push({
-      title: journal.language === "en" ? "The journal is consistent" : "Журнал держится регулярно",
-      detail: copy.strengthStreak(snapshot.streak, journal.goal),
-    });
-  }
-  if (strengths.length === 0) {
-    strengths.push({
-      title: journal.language === "en" ? "The first entries already give a foothold" : "Первые записи уже дают опору",
-      detail: closer[0]?.detail ?? (journal.language === "en"
-        ? "Even a short journal already shows which actions are worth repeating."
-        : "Даже короткий журнал уже показывает, какие действия стоит повторять."),
-    });
-  }
-
-  const weaknesses: SoulgraphAnalysisItem[] = [];
-  if (repeatedNegatives[0]) {
-    weaknesses.push({
-      title: journal.language === "en" ? "The same leak keeps returning" : "Одна и та же утечка возвращается",
-      detail: copy.weakLeak(repeatedNegatives[0].text, repeatedNegatives[0].count, journal.goal),
-    });
-  } else if (furtherJudged[0]) {
-    weaknesses.push({
-      title: furtherJudged[0].title,
-      detail: furtherJudged[0].detail,
-      eventId: furtherJudged[0].event.id,
-    });
-  }
-  if (pendingTasks.length > 0) {
-    weaknesses.push({
-      title: journal.language === "en" ? "Execution is still open" : "Исполнение ещё открыто",
-      detail: copy.weakTasks(pendingTasks.map((task) => task.text).slice(0, 3), journal.goal),
-    });
-  }
-  const weakest = weakestSphere(snapshot.last7Spheres.mental === 0 && snapshot.last7Spheres.physical === 0 && snapshot.last7Spheres.moral === 0 && snapshot.last7Spheres.financial === 0
-    ? snapshot.spheres
-    : snapshot.last7Spheres);
-  if (weakest && (snapshot.spheres[weakest] <= 0 || snapshot.last7Spheres[weakest] < 0)) {
-    weaknesses.push({
-      title: journal.language === "en" ? "A supporting sphere is slipping" : "Проседает опорная сфера",
-      detail: copy.weakSphere(weakest, journal.goal),
-    });
-  }
-  if (stage === "distribute") {
-    weaknesses.push({
-      title: journal.language === "en" ? "The next stage is still untouched" : "Следующий этап ещё не начат",
-      detail: copy.weakStage(journal.goal),
-    });
-  }
-  if (weaknesses.length === 0) {
-    weaknesses.push({
-      title: journal.language === "en" ? "The risk is losing the current rhythm" : "Риск сейчас — потерять текущий ритм",
-      detail: journal.goal
-        ? (journal.language === "en"
-          ? `There is no sharp collapse, but the goal “${journal.goal}” still needs the next concrete step. Without it, a good week quietly stalls.`
-          : `Резкого провала нет, но цели «${journal.goal}» всё равно нужен следующий конкретный шаг. Без него хорошая неделя тихо останавливается.`)
-        : (journal.language === "en"
-          ? "There is no sharp collapse. Keep logging both pluses and minuses so a quiet leak does not stay hidden."
-          : "Резкого провала нет. Продолжайте отмечать и плюсы, и минусы, чтобы тихая утечка не осталась незамеченной."),
-    });
+    return emptyAnalysis(journal);
   }
 
   return {
-    headline: copy.headline(journal.goal, stage, closerJudged[0]?.title ?? ""),
-    summary: copy.summary({
-      goal: journal.goal,
-      eventCount: snapshot.eventCount,
-      dayCount: snapshot.dayCount,
-      closer: closerJudged[0]?.title ?? "",
-      further: furtherJudged[0]?.title ?? "",
-      stageTitle: advice.title,
-    }),
-    closer: closer.slice(0, 5),
-    further: further.slice(0, 5),
-    attention: attention.slice(0, 5),
-    strengths: strengths.slice(0, 4),
-    weaknesses: weaknesses.slice(0, 4),
+    mistakes: speakMistakes(journal, pattern),
+    nextSteps: speakNextSteps(journal, pattern),
     source: "engine",
   };
 }
@@ -419,23 +248,24 @@ export function buildAnalysisPrompt(
   snapshot: SoulgraphAnalysisSnapshot,
 ) {
   const languageLine = journal.language === "en"
-    ? "Write in natural, sharp English."
-    : "Пиши живым, точным русским языком.";
+    ? "Write in natural, sharp English, like a close friend talking to one person."
+    : "Пиши живым русским на «ты», как умный близкий друг, который реально видит цель и привычки человека.";
   return {
     system: [
-      "You are a strategic mentor reviewing a Soulgraph life journal.",
+      "You are a sharp, warm, direct friend reviewing a Soulgraph life journal.",
       "The active goal is the anchor. Interpret every event through that goal when a goal is set.",
-      "Explain real human cause and effect: how and why a specific action moves the person closer to or further from the goal.",
-      "Include indirect links. Training can help a product goal because better physical state restores energy and mental clarity for deep work. Late sleep pulls away because sleep debt drains tomorrow's focus and willpower.",
-      "A direct product milestone, such as connecting AI, moves the goal closer because a core capability is now live.",
-      "Do not merely restate sphere scores or write templates like 'the event raises the index' or 'this matches the goal'.",
-      "Infer the current stage from recent accomplishments, completed tasks, and goal progress. Then give concrete next steps.",
-      "If core product work is done, the next stage is often marketing, distribution, or first users. If energy is depleted, advise recovery. If execution is stuck, break the bottleneck into a short next action.",
-      "Tie strengths and weaknesses to habits, consistency, leverage, and recurring leaks that help or hold back the goal.",
+      "Talk like a real person in a direct message, not like a report, coach template, or robot.",
+      "Answer exactly two questions and nothing else.",
+      "1) What is going wrong right now: concrete mistakes, friction, or habits that slow the goal. Include indirect links through sleep, energy, focus, and execution gaps.",
+      "2) What to do instead, right now: practical, stage-aware next steps.",
+      "Do not quote or list the user's log entries back to them. Synthesize the pattern and speak plainly about cause and effect.",
+      "Tell the user straight what specifically is not working and what concrete steps to take next.",
+      "If core product work is done, the next stage is often showing the result to real people. If energy is depleted, talk about recovery first.",
+      "No cliches, no motivational fluff, no robotic headers, no rigid template phrasing, no score talk.",
       "Use only the supplied facts. Do not invent events, scores, tasks, or habits.",
-      "Each detail should be 1-3 concrete sentences. Avoid fluff and repeated openings.",
+      "Each field should be 2-4 short conversational sentences. No bullet cards and no mini titles.",
       languageLine,
-      "Return JSON only with keys headline, summary, closer, further, attention, strengths, weaknesses.",
+      "Return JSON only with string keys mistakes and nextSteps.",
     ].join(" "),
     user: JSON.stringify(buildContextPayload(journal, snapshot, local)),
   };
@@ -449,14 +279,16 @@ export function buildAskPrompt(
   question: string,
 ) {
   const languageLine = journal.language === "en"
-    ? "Answer in natural, sharp English."
-    : "Отвечай живым, точным русским языком.";
+    ? "Answer in natural, sharp English, like a close friend."
+    : "Отвечай живым русским на «ты», как умный близкий друг.";
   return {
     system: [
-      "You are a strategic mentor answering a follow-up question about a Soulgraph journal.",
+      "You are a sharp, warm, direct friend answering a follow-up question about a Soulgraph journal.",
       "Keep the active goal as the anchor. Explain cause and effect, including indirect links through energy, sleep, focus, and stage of work.",
+      "Talk like a real person in a direct message. Do not quote log entries back mechanically. Synthesize the pattern.",
+      "If the question is about mistakes or the next step, answer those two questions directly.",
       "Use only the supplied facts. Do not invent events or progress.",
-      "Be concrete, brief, and useful. No score regurgitation and no template phrases.",
+      "Be concrete, brief, and useful. No cliches, no robotic headers, no template phrases.",
       languageLine,
       "Return JSON only: {\"answer\":\"...\"}.",
     ].join(" "),
@@ -468,40 +300,24 @@ export function buildAskPrompt(
   };
 }
 
-function emptyAnalysis(journal: PreparedJournal, advice: { title: string; detail: string }): SoulgraphLifeAnalysis {
+function emptyAnalysis(journal: PreparedJournal): SoulgraphLifeAnalysis {
   const en = journal.language === "en";
+  const goal = journal.goal;
   return {
-    headline: en ? "Not enough data for a review yet" : "Пока мало данных для разбора",
-    summary: advice.detail,
-    closer: [{
-      title: en ? "Start with one useful action" : "Начните с одного полезного действия",
-      detail: journal.goal
-        ? (en
-          ? `Log the first real step toward “${journal.goal}”. After that the review can say whether the action moved you closer.`
-          : `Запишите первый реальный шаг к «${journal.goal}». После этого разбор сможет сказать, приблизило ли действие к цели.`)
-        : (en
-          ? "Any honest entry becomes the first fact the review can reason from."
-          : "Любая честная запись станет первым фактом, от которого можно рассуждать."),
-    }],
-    further: [{
-      title: en ? "Nothing is pulling you away yet" : "Пока нечего считать откатом",
-      detail: en
-        ? "Once slips appear, this section will explain how they steal the next useful step."
-        : "Когда появятся срывы, здесь будет видно, как именно они отнимают следующий полезный шаг.",
-    }],
-    attention: [{ title: advice.title, detail: advice.detail }],
-    strengths: [{
-      title: en ? "Strengths are not visible yet" : "Сильные стороны ещё не проявились",
-      detail: en
-        ? "They will appear from repeated useful actions that actually feed the goal."
-        : "Они появятся из повторяющихся полезных действий, которые реально кормят цель.",
-    }],
-    weaknesses: [{
-      title: en ? "Weak sides are still hidden" : "Слабые стороны пока скрыты",
-      detail: en
-        ? "After the first entries it will be clear which habit or missing stage holds progress back."
-        : "После первых записей станет видно, какая привычка или какой незакрытый этап держит прогресс.",
-    }],
+    mistakes: en
+      ? (goal
+        ? `I cannot honestly say what is going wrong yet. The journal is empty, so there is nothing to compare with ${goal}.`
+        : "I cannot name a mistake yet. There are no entries, so there is no real pattern to read.")
+      : (goal
+        ? `Пока рано говорить, что именно идёт не так. Журнал пустой, и мне не с чем сравнить движение к цели: ${goal}.`
+        : "Пока рано называть ошибку. Записей нет, и реального рисунка тоже нет."),
+    nextSteps: en
+      ? (goal
+        ? `Do one real step toward ${goal} today and write it down. After that I can tell you straight whether it actually moved you.`
+        : "Do one concrete useful thing today and write it down. Without that I would only be guessing.")
+      : (goal
+        ? `Сделай сегодня один реальный шаг к цели и запиши его. После этого уже можно прямо сказать, сдвинуло ли это тебя.`
+        : "Сделай сегодня одно конкретное полезное дело и запиши его. Без этого я буду только гадать."),
     source: "engine",
   };
 }
@@ -518,23 +334,15 @@ async function enhanceAnalysis(
 
   try {
     const parsed = JSON.parse(extractJson(raw)) as Partial<SoulgraphLifeAnalysis>;
-    const closer = normalizeItems(parsed.closer);
-    const further = normalizeItems(parsed.further);
-    const attention = normalizeItems(parsed.attention);
-    const strengths = normalizeItems(parsed.strengths);
-    const weaknesses = normalizeItems(parsed.weaknesses);
-    if (!parsed.headline || !parsed.summary || closer.length === 0 || further.length === 0 || attention.length === 0 || strengths.length === 0 || weaknesses.length === 0) {
+    const mistakes = normalizeProse(parsed.mistakes);
+    const nextSteps = normalizeProse(parsed.nextSteps);
+    if (!mistakes || !nextSteps) {
       return { payload: local, enhanced: false };
     }
     return {
       payload: {
-        headline: String(parsed.headline).slice(0, 220),
-        summary: String(parsed.summary).slice(0, 1200),
-        closer,
-        further,
-        attention,
-        strengths,
-        weaknesses,
+        mistakes,
+        nextSteps,
         source: "engine+llm",
       },
       enhanced: true,
@@ -622,13 +430,8 @@ function buildContextPayload(
     },
     localDraft: local,
     schema: {
-      headline: "",
-      summary: "",
-      closer: [{ title: "", detail: "", eventId: "" }],
-      further: [{ title: "", detail: "", eventId: "" }],
-      attention: [{ title: "", detail: "" }],
-      strengths: [{ title: "", detail: "" }],
-      weaknesses: [{ title: "", detail: "" }],
+      mistakes: "",
+      nextSteps: "",
     },
   };
 }
@@ -750,19 +553,193 @@ function extractResponsesText(responseJson: unknown): string | null {
   return text || null;
 }
 
-function normalizeItems(value: unknown): SoulgraphAnalysisItem[] {
-  if (!Array.isArray(value)) return [];
+function normalizeProse(value: unknown): string {
+  if (typeof value === "string") return value.replace(/\s+/g, " ").trim().slice(0, 1600);
+  if (!Array.isArray(value)) return "";
   return value
-    .slice(0, 5)
+    .slice(0, 4)
     .map((item) => {
-      const record = item && typeof item === "object" ? item as { title?: unknown; detail?: unknown; eventId?: unknown } : {};
-      return {
-        title: String(record.title ?? "").trim().slice(0, 180),
-        detail: String(record.detail ?? "").trim().slice(0, 900),
-        eventId: typeof record.eventId === "string" ? record.eventId.slice(0, 80) : undefined,
-      };
+      if (typeof item === "string") return item.trim();
+      const record = item && typeof item === "object" ? item as { title?: unknown; detail?: unknown } : {};
+      return [record.title, record.detail].map((part) => String(part ?? "").trim()).filter(Boolean).join(". ");
     })
-    .filter((item) => item.title && item.detail);
+    .filter(Boolean)
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 1600);
+}
+
+interface JournalPattern {
+  stage: ReturnType<typeof inferGoalStage>;
+  lateSleep: boolean;
+  repeatedLateSleep: boolean;
+  scrolling: boolean;
+  trained: boolean;
+  built: boolean;
+  pendingTasks: string[];
+  weakSphere: SphereKey | null;
+}
+
+function readPattern(
+  journal: PreparedJournal,
+  snapshot: SoulgraphAnalysisSnapshot,
+  stage: ReturnType<typeof inferGoalStage>,
+): JournalPattern {
+  const kinds = journal.events.map((event) => classifyEvent(event));
+  const lateSleepCount = journal.events.filter((event) => isLateSleep(event)).length;
+  const spheres = snapshot.last7Spheres.mental === 0 && snapshot.last7Spheres.physical === 0 && snapshot.last7Spheres.moral === 0 && snapshot.last7Spheres.financial === 0
+    ? snapshot.spheres
+    : snapshot.last7Spheres;
+  const weakSphere = weakestSphere(spheres);
+  return {
+    stage,
+    lateSleep: lateSleepCount > 0,
+    repeatedLateSleep: lateSleepCount >= 2,
+    scrolling: kinds.includes("procrastination"),
+    trained: kinds.includes("training"),
+    built: kinds.includes("ai_connect") || kinds.includes("product_build") || kinds.includes("deep_work"),
+    pendingTasks: journal.tasks.filter((task) => task.pendingToday || task.overdue).map((task) => task.text),
+    weakSphere: weakSphere && (snapshot.spheres[weakSphere] <= 0 || snapshot.last7Spheres[weakSphere] < 0) ? weakSphere : null,
+  };
+}
+
+function speakMistakes(journal: PreparedJournal, pattern: JournalPattern): string {
+  const en = journal.language === "en";
+  const goal = journal.goal;
+  const bits: string[] = [];
+
+  if (pattern.lateSleep) {
+    bits.push(en
+      ? `You are knocking your sleep off track${pattern.repeatedLateSleep ? ", and this is already repeating" : ""}. The next day you do not have a clear head or real energy, so the work stalls.`
+      : `Ты сейчас сбиваешь себе режим сна${pattern.repeatedLateSleep ? ", и это уже повторяется" : ""}. На следующий день нет нормальной головы и энергии, поэтому работа буксует.`);
+  }
+  if (pattern.scrolling) {
+    bits.push(en
+      ? "A chunk of your attention is leaking into scrolling, and that time never turns into a next step."
+      : "Часть внимания утекает в ленту, и это время так и не превращается в следующий шаг.");
+  }
+  if (pattern.pendingTasks.length > 0) {
+    bits.push(en
+      ? "Open tasks are still hanging, so the goal moves in jerks instead of a steady line."
+      : "У тебя ещё висят незакрытые задачи, поэтому цель двигается рывками, а не ровным ходом.");
+  }
+  if (pattern.stage === "distribute") {
+    bits.push(en
+      ? `The build has already moved${pattern.built ? "" : ""}, but you are still circling inside the product. ${goal ? `For ${goal}, ` : ""}that is no longer the bottleneck.`
+      : `Сборка уже сдвинулась, а ты всё ещё крутишься внутри продукта. ${goal ? `Для цели ${goal} ` : ""}узкое место уже не в ещё одной внутренней доработке.`);
+  }
+  if (pattern.weakSphere === "physical" && !pattern.lateSleep) {
+    bits.push(en
+      ? "Your body is slipping, and without that base even the right work gets harder."
+      : "Тело сейчас проседает, и без этой опоры даже правильная работа даётся тяжелее.");
+  }
+  if (bits.length === 0) {
+    bits.push(en
+      ? (goal
+        ? `There is no sharp collapse, but ${goal} still needs a concrete next step. Without it a decent stretch quietly stalls.`
+        : "There is no sharp collapse. The risk now is simply losing the rhythm you already have.")
+      : (goal
+        ? `Резкого провала нет, но по цели ${goal} всё равно нужен следующий конкретный шаг. Без него нормальный отрезок тихо останавливается.`
+        : "Резкого провала нет. Риск сейчас простой: потерять ритм, который уже есть."));
+  } else if (goal) {
+    bits.push(en
+      ? `That is what is knocking you off ${goal} right now.`
+      : `Именно это сейчас сбивает тебя с цели ${goal}.`);
+  }
+
+  return bits.slice(0, 3).join(" ");
+}
+
+function speakNextSteps(journal: PreparedJournal, pattern: JournalPattern): string {
+  const en = journal.language === "en";
+  const goal = journal.goal;
+  const bits: string[] = [];
+
+  if (pattern.stage === "recover" || pattern.lateSleep) {
+    bits.push(en
+      ? "Do not push volume today. Close one short useful step, then go to bed on time so tomorrow you actually have a head for the real work."
+      : "Сегодня не дави на объём. Закрой один короткий полезный шаг и ляг вовремя, иначе завтра снова не будет сил на нормальную работу.");
+  } else if (pattern.stage === "distribute") {
+    bits.push(en
+      ? `Stop polishing the inside of the product. Pick one channel and get ${goal || "the result"} in front of a real person.`
+      : `Хватит полировать продукт изнутри. Выбери один канал и покажи ${goal || "результат"} живому человеку.`);
+  } else if (pattern.stage === "habit") {
+    bits.push(en
+      ? "Keep the short session you already proved you can repeat, and protect recovery so the habit does not snap."
+      : "Держи короткую сессию, которую уже получается повторять, и береги восстановление, чтобы привычка не сорвалась.");
+  } else if (pattern.pendingTasks.length > 0 || pattern.stage === "execute") {
+    bits.push(en
+      ? "Take the nearest open piece, shrink it to 20-40 minutes, and finish that before opening a new plan."
+      : "Возьми ближайший открытый кусок, ужми его до 20-40 минут и закрой до новых планов.");
+  } else {
+    bits.push(en
+      ? (goal
+        ? `Do one concrete step that actually belongs to ${goal}, then write down how you felt. That is enough for today.`
+        : "Do one concrete useful step and write it down. That is enough for today.")
+      : (goal
+        ? `Сделай один конкретный шаг, который прямо относится к цели ${goal}, и коротко запиши, как ты себя чувствовал. На сегодня этого хватит.`
+        : "Сделай один конкретный полезный шаг и запиши его. На сегодня этого хватит."));
+  }
+
+  if (pattern.pendingTasks.length > 0 && pattern.stage !== "execute" && pattern.stage !== "recover") {
+    bits.push(en
+      ? "Also close the open daily tasks before you add anything new."
+      : "И ещё закрой открытые ежедневные задачи, прежде чем добавлять что-то новое.");
+  }
+  if (!pattern.trained && /бег|трен|спорт|run|fitness|workout/i.test(goal)) {
+    bits.push(en
+      ? "If the goal is movement, put one short session on the calendar today instead of waiting for a perfect day."
+      : "Если цель про движение, поставь сегодня одну короткую сессию, а не жди идеального дня.");
+  }
+
+  return bits.slice(0, 3).join(" ");
+}
+
+function isLateSleep(event: PreparedEvent): boolean {
+  if (classifyEvent(event) === "sleep_late") return true;
+  return (event.type === "negative" || event.impact.physical < 0) && /сон|sleep|ноч/i.test(event.text);
+}
+
+function buildLocalAskAnswer(
+  journal: PreparedJournal,
+  snapshot: SoulgraphAnalysisSnapshot,
+  analysis: SoulgraphLifeAnalysis,
+  question: string,
+): string {
+  const en = journal.language === "en";
+  const q = question.toLowerCase();
+  const goal = journal.goal;
+
+  if (snapshot.eventCount === 0) {
+    return analysis.nextSteps;
+  }
+
+  if (/(спорт|трен|здоров|бег|зал|sport|train|health|run|gym|workout)/i.test(q)) {
+    const trained = journal.events.some((event) => classifyEvent(event) === "training");
+    if (!trained) {
+      return en
+        ? `I do not see any training in the journal yet. ${goal ? `If you want ${goal}, ` : ""}even a short session would give you more energy for the main work.`
+        : `По спорту в журнале пока пусто. ${goal ? `Если тебе важно ${goal}, ` : ""}даже короткая нагрузка вернёт силы на основную работу.`;
+    }
+    return en
+      ? `You already have movement in the journal. That helps because a better physical state gives you more energy and a clearer head for the real work${goal ? ` on ${goal}` : ""}.`
+      : `Движение в журнале уже есть. Это полезно: тело лучше держит нагрузку, и появляется больше сил и ясности для настоящей работы${goal ? ` по цели ${goal}` : ""}.`;
+  }
+
+  if (/(сон|отдых|sleep|rest|recover)/i.test(q)) {
+    const late = journal.events.some((event) => isLateSleep(event));
+    if (late) return analysis.mistakes;
+    return en
+      ? "I do not see a clear sleep pattern yet. Recovery still matters, because without it the next useful step gets heavier."
+      : "По сну пока мало ясности. Восстановление всё равно важно: без него следующий полезный шаг даётся тяжелее.";
+  }
+
+  if (/(дальше|next|сегодня|today|завтра|tomorrow|делать|не так|wrong)/i.test(q)) {
+    return `${analysis.mistakes} ${analysis.nextSteps}`;
+  }
+
+  return `${analysis.mistakes} ${analysis.nextSteps}`;
 }
 
 function toReasoningInput(journal: PreparedJournal, snapshot: SoulgraphAnalysisSnapshot): GoalReasoningInput {
