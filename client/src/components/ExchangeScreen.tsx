@@ -1,6 +1,8 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Maximize2, X } from "lucide-react";
 import LifeChart, { type NewsEvent, type StateData } from "@/components/LifeChart";
+import NewsPopup from "@/components/NewsPopup";
+import { formatMoscowDateTime } from "@/lib/dateUtils";
 import { LifePulseBar } from "@/components/LifePulseBar";
 import { QuickLogBar } from "@/components/QuickLogBar";
 import { WelcomeCard } from "@/components/WelcomeCard";
@@ -37,8 +39,7 @@ export function ExchangeActionDock({
   testIdSuffix?: string;
 }) {
   const { language } = useLanguage();
-  const { isLite } = useUiMode();
-  const [impact, setImpact] = useState(1);
+
   const dense = testIdSuffix === "-desktop";
   const good = language === "ru" ? "+ Хорошее" : "+ Good";
   const bad = language === "ru" ? "− Плохое" : "− Bad";
@@ -48,15 +49,6 @@ export function ExchangeActionDock({
   return (
     <div className={className} data-testid={`exchange-action-dock${testIdSuffix}`}>
       <QuickLogBar compact dense={dense} wrap={dense} onLog={onQuickLog} disabled={quickDisabled} />
-      {isLite ? null : (
-      <div className={`flex justify-center ${dense ? "px-2 pt-0.5" : "px-3 pt-0.5"}`}>
-        <div className={`flex shrink-0 items-center justify-center gap-1 rounded-full bg-[#1e2329] font-mono ${dense ? "h-6 w-14 text-[11px]" : "h-7 w-16 text-[12px]"}`} data-testid={`exchange-impact${testIdSuffix}`}>
-          <button type="button" className="px-1 text-[#848e9c]" onClick={() => setImpact((value) => Math.max(1, value - 1))} aria-label="-">−</button>
-          <span>{impact}</span>
-          <button type="button" className="px-1 text-[#848e9c]" onClick={() => setImpact((value) => Math.min(10, value + 1))} aria-label="+">+</button>
-        </div>
-      </div>
-      )}
       <div className={dense ? "flex shrink-0 items-center gap-1.5 px-2 pb-2 pt-1" : "flex shrink-0 items-center gap-1.5 px-3 pb-[max(0.6rem,env(safe-area-inset-bottom))] pt-1"}>
         <button type="button" className={`${dense ? "h-8 text-[12px]" : "h-11 text-[14px]"} min-w-0 flex-1 whitespace-nowrap rounded-full bg-[#20b26c] px-2 font-semibold text-black`} onClick={onPositive} data-testid={`button-exchange-positive${testIdSuffix}`}>
           {good}
@@ -150,7 +142,7 @@ export function ExchangeScreen({
   const { language } = useLanguage();
   const { isLite } = useUiMode();
   const [tab, setTab] = useState<DeskTab>("chart");
-  const [listMode, setListMode] = useState(false);
+  const [selectedFeedEvent, setSelectedFeedEvent] = useState<NewsEvent | null>(null);
   const [noticeVisible, setNoticeVisible] = useState(true);
 
   const quote = useMemo(() => {
@@ -252,7 +244,6 @@ export function ExchangeScreen({
   const changeText = `${quote.change > 0 ? "+" : ""}${quote.change.toFixed(2)} ${quote.changePercent > 0 ? "+" : ""}${quote.changePercent.toFixed(2)}%`;
   const liteChangeText = `${quote.change > 0 ? "↑ +" : quote.change < 0 ? "↓ " : "→ "}${quote.change.toFixed(2)}`;
   const activeTab = isLite && tab === "data" ? "chart" : tab;
-  const showList = !isLite && listMode;
 
   return (
     <section className={`flex min-h-0 flex-col bg-black text-white lg:h-full ${chartFocused ? "h-[100dvh]" : "min-h-[100dvh] lg:min-h-0"}`} data-testid="exchange-screen" data-ui-mode={isLite ? "lite" : "pro"}>
@@ -308,16 +299,6 @@ export function ExchangeScreen({
             <div className="text-[9px] font-semibold text-[#20b26c]">{copy.badge}</div>
             <div className="font-mono text-[10px] text-[#20b26c]">{pulse.streak}</div>
           </div>
-          {isLite ? null : (
-          <div className="flex rounded-full bg-[#1e2329] p-0.5">
-            <button type="button" className={`rounded-full px-2 py-0.5 text-[11px] leading-none ${!listMode ? "bg-[#2b3139] text-white" : "text-[#848e9c]"}`} onClick={() => { setListMode(false); setTab("chart"); }}>
-              ▯
-            </button>
-            <button type="button" className={`rounded-full px-2 py-0.5 text-[11px] leading-none ${listMode ? "bg-[#2b3139] text-white" : "text-[#848e9c]"}`} onClick={() => { setListMode(true); setTab("feed"); }}>
-              ≡
-            </button>
-          </div>
-          )}
           <button type="button" className="flex h-7 w-7 items-center justify-center text-white" onClick={onFullscreen} aria-label="Fullscreen">
             <Maximize2 className="h-3.5 w-3.5" />
           </button>
@@ -337,16 +318,6 @@ export function ExchangeScreen({
             {activeTab === item.id ? <span className="absolute inset-x-0 -bottom-px h-0.5 bg-[#f7a600] lg:bottom-0" /> : null}
           </button>
         ))}
-        {isLite ? null : (
-        <div className="ml-auto flex shrink-0 self-center rounded-full bg-[#1e2329] p-0.5 lg:hidden">
-          <button type="button" className={`flex h-10 min-w-10 items-center justify-center rounded-full px-2.5 text-[13px] ${!listMode ? "bg-[#2b3139] text-white" : "text-[#848e9c]"}`} onClick={() => { setListMode(false); setTab("chart"); }} data-testid="button-exchange-candles">
-            ▯
-          </button>
-          <button type="button" className={`flex h-10 min-w-10 items-center justify-center rounded-full px-2.5 text-[13px] ${listMode ? "bg-[#2b3139] text-white" : "text-[#848e9c]"}`} onClick={() => { setListMode(true); setTab("feed"); }} data-testid="button-exchange-list">
-            ≡
-          </button>
-        </div>
-        )}
         <IndicatorsSection
           layout="inline"
           title={language === "ru" ? "Показатели" : "Indicators"}
@@ -358,7 +329,7 @@ export function ExchangeScreen({
       </div>
 
       <div className={`lg:flex lg:min-h-0 lg:flex-1 lg:flex-col ${chartFocused ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "lg:overflow-hidden"}`} data-testid="exchange-scroll">
-      {activeTab === "chart" && !showList ? (
+      {activeTab === "chart" ? (
         <>
           <div className={isLite && chartFocused ? "hidden" : "contents"}>
           <div className="flex items-start justify-between gap-3 px-3 py-1.5 lg:hidden">
@@ -382,10 +353,16 @@ export function ExchangeScreen({
             )}
           </div>
           {notice && noticeVisible ? (
-            <div className="mx-3 mb-1 flex shrink-0 items-center gap-2 rounded bg-[#1a1408] px-2 py-1 text-[11px] text-[#f0b90b] lg:mb-0 lg:mt-1 lg:py-0.5" data-testid="exchange-notice">
-              <p className="min-w-0 flex-1 truncate">{notice}</p>
-              <button type="button" onClick={() => setNoticeVisible(false)} aria-label="Close" className="text-[#848e9c]">
-                <X className="h-3.5 w-3.5" />
+            <div className="mx-3 mb-1 flex shrink-0 items-start gap-1.5 rounded bg-[#1a1408] py-1 pl-2.5 pr-1 text-[11px] leading-snug text-[#f0b90b] max-[359px]:mx-2 lg:mb-0 lg:mt-1 lg:items-center lg:py-0.5" data-testid="exchange-notice">
+              <p className="min-w-0 flex-1 break-words py-0.5">{notice}</p>
+              <button
+                type="button"
+                onClick={() => setNoticeVisible(false)}
+                aria-label={language === "ru" ? "Закрыть уведомление" : "Close notice"}
+                title={language === "ru" ? "Закрыть" : "Close"}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded text-[#848e9c] hover:bg-white/5 hover:text-white lg:h-6 lg:w-6"
+              >
+                <X className="h-4 w-4 lg:h-3.5 lg:w-3.5" />
               </button>
             </div>
           ) : null}
@@ -426,7 +403,7 @@ export function ExchangeScreen({
             <p className="text-[11px] uppercase tracking-wide text-[#848e9c]">{copy.momentum}</p>
             <p className="mt-1 text-sm">{goal.trim() || copy.goalEmpty}</p>
             <p className="mt-1 font-mono text-[#20b26c]" data-testid="exchange-goal-percent">
-              {goalMomentum.directional === 0 ? "—" : `${goalMomentum.toward} / ${goalMomentum.directional} · ${goalMomentum.percent}%`}
+              {goalMomentum.directional === 0 ? "—" : (language === "ru" ? `${goalMomentum.toward} из ${goalMomentum.directional} к цели · ${goalMomentum.percent}%` : `${goalMomentum.toward} of ${goalMomentum.directional} toward goal · ${goalMomentum.percent}%`)}
             </p>
             {onSetGoal ? (
               <button type="button" className="mt-2 text-[12px] text-[#f0b90b]" onClick={onSetGoal}>{language === "ru" ? "Изменить цель" : "Edit goal"}</button>
@@ -440,26 +417,70 @@ export function ExchangeScreen({
       ) : null}
 
       {activeTab === "data" ? (
-        <div className="space-y-2 px-3 py-3 text-sm">
-          {levelLabel ? <p className="text-[#848e9c]">{copy.level}: <span className="text-white">{levelLabel}</span></p> : null}
-          {(["mental", "physical", "moral", "financial"] as const).map((key) => (
-            <div key={key} className="flex justify-between border-b border-white/5 py-2 font-mono">
-              <span className="text-[#848e9c]">{key}</span>
-              <span>{visibleStates[key] ? "●" : "○"}</span>
+        <div className="space-y-2 px-3 py-3 text-sm" data-testid="exchange-data-tab">
+          {levelLabel ? <p className="text-[#848e9c]">{copy.level}: <span className="font-semibold text-white">{levelLabel}</span></p> : null}
+          <div className="grid grid-cols-3 gap-2 rounded-md border border-white/10 bg-white/[0.02] p-2.5 font-mono text-xs">
+            <div>
+              <p className="text-[10px] text-[#848e9c]">{copy.high}</p>
+              <p className="mt-0.5 text-white">{quote.high.toFixed(2)}</p>
             </div>
-          ))}
+            <div>
+              <p className="text-[10px] text-[#848e9c]">{copy.low}</p>
+              <p className="mt-0.5 text-white">{quote.low.toFixed(2)}</p>
+            </div>
+            <div>
+              <p className="text-[10px] text-[#848e9c]">{copy.events}</p>
+              <p className="mt-0.5 text-white">{quote.events}</p>
+            </div>
+          </div>
+          {indicatorItems.map((item) => {
+            const val = Math.round(currentValues[item.key]);
+            const valText = val > 0 ? `+${val}` : String(val);
+            const valColor = val > 0 ? "text-[#20b26c]" : val < 0 ? "text-[#f6465d]" : "text-white";
+            return (
+              <div key={item.key} className="flex items-center justify-between border-b border-white/5 py-2">
+                <span className="flex items-center gap-2 text-[#d8dee9]">
+                  <span className="h-2 w-2 rounded-full" style={{ background: item.color }} />
+                  {item.label}
+                </span>
+                <span className={`font-mono font-semibold ${valColor}`}>{valText}</span>
+              </div>
+            );
+          })}
         </div>
       ) : null}
 
-      {activeTab === "feed" || (showList && activeTab === "chart") ? (
+      {activeTab === "feed" ? (
         <div className="px-3 py-2" data-testid="exchange-feed">
           {news.length === 0 ? <p className="text-sm text-[#848e9c]">{copy.emptyFeed}</p> : null}
           {news.slice().reverse().slice(0, 40).map((event) => (
-            <div key={event.id ?? `${event.time}-${event.text}`} className="flex items-start justify-between gap-3 border-b border-white/5 py-2 text-[13px]">
-              <span className={event.type === "positive" ? "text-[#20b26c]" : "text-[#f6465d]"}>{event.type === "positive" ? "↑" : "↓"} {event.text}</span>
-            </div>
+            <button
+              key={event.id ?? `${event.time}-${event.text}`}
+              type="button"
+              onClick={() => setSelectedFeedEvent(event)}
+              className="flex w-full items-start justify-between gap-3 border-b border-white/5 py-2.5 text-left text-[13px] transition hover:bg-white/[0.03]"
+              data-testid={`feed-event-${event.id ?? event.time}`}
+            >
+              <span className={`min-w-0 flex-1 ${event.type === "positive" ? "text-[#20b26c]" : "text-[#f6465d]"}`}>
+                {event.type === "positive" ? "↑" : "↓"} {event.text}
+              </span>
+              <span className="shrink-0 font-mono text-[11px] text-[#848e9c]">
+                {formatMoscowDateTime(Number(event.time), language)}
+              </span>
+            </button>
           ))}
         </div>
+      ) : null}
+      {selectedFeedEvent ? (
+        <NewsPopup
+          events={[selectedFeedEvent]}
+          position={{ x: Math.round(window.innerWidth / 2), y: 120 }}
+          onClose={() => setSelectedFeedEvent(null)}
+          onDelete={onDeleteEvent ? (eventId) => {
+            onDeleteEvent(eventId);
+            setSelectedFeedEvent(null);
+          } : undefined}
+        />
       ) : null}
       </div>
 

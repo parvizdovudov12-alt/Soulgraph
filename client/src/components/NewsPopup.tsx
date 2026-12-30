@@ -1,4 +1,4 @@
-﻿import { type PointerEvent, useEffect, useRef, useState } from "react";
+import { type PointerEvent, useEffect, useRef, useState } from "react";
 import { Calendar, Trash2, TrendingDown, TrendingUp, X } from "lucide-react";
 import { NewsEvent } from "./LifeChart";
 import { formatMoscowDateTime, formatMoscowTime } from "@/lib/dateUtils";
@@ -18,7 +18,7 @@ import {
 interface NewsPopupProps {
   events: NewsEvent[];
   onClose: () => void;
-  onDelete: (eventId: string) => void;
+  onDelete?: (eventId: string) => void;
   onDeleteAll?: () => void;
   isDeleting?: boolean;
   position: { x: number; y: number };
@@ -56,6 +56,7 @@ export default function NewsPopup({
 }: NewsPopupProps) {
   const { language } = useLanguage();
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [popupPosition, setPopupPosition] = useState(position);
   const dragStateRef = useRef<{ pointerId: number; offsetX: number; offsetY: number } | null>(null);
 
@@ -189,15 +190,17 @@ export default function NewsPopup({
                     </h4>
                     <span className="text-xs text-[#8D94A5]">{formatMoscowTime(event.time as number)} MSK</span>
                   </div>
-                  {event.id && (
+                  {onDelete && event.id && (
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="h-6 w-6 text-[#F6465D] hover:text-[#F6465D]"
-                      onClick={() => onDelete(event.id!)}
+                      className="h-7 w-7 text-[#F6465D] hover:text-[#F6465D]"
+                      onClick={() => setPendingDeleteId(event.id!)}
+                      aria-label={language === "ru" ? "Удалить событие" : "Delete event"}
+                      title={language === "ru" ? "Удалить событие" : "Delete event"}
                       data-testid={`button-delete-event-${eventIndex}`}
                     >
-                      <Trash2 className="h-3 w-3" />
+                      <Trash2 className="h-3.5 w-3.5" />
                     </Button>
                   )}
                 </div>
@@ -256,6 +259,32 @@ export default function NewsPopup({
           })}
         </div>
       </div>
+
+      <AlertDialog open={Boolean(pendingDeleteId)} onOpenChange={(open) => { if (!open) setPendingDeleteId(null); }}>
+        <AlertDialogContent data-testid="dialog-delete-single">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{language === "ru" ? "Удалить событие?" : "Delete event?"}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {language === "ru"
+                ? "Событие будет удалено с графика. Это действие нельзя отменить."
+                : "This event will be removed from the chart. This action cannot be undone."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel data-testid="button-cancel-delete-single">{language === "ru" ? "Отмена" : "Cancel"}</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (pendingDeleteId) onDelete?.(pendingDeleteId);
+                setPendingDeleteId(null);
+              }}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              data-testid="button-confirm-delete-single"
+            >
+              {language === "ru" ? "Удалить" : "Delete"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
         <AlertDialogContent data-testid="dialog-delete-all">

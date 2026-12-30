@@ -1,4 +1,4 @@
-﻿import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { type StateData, type NewsEvent } from "@/components/LifeChart";
@@ -432,6 +432,16 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["/api/social/profile"] });
+      toast({
+        title: language === "ru" ? "Профиль сохранён" : "Profile saved",
+      });
+    },
+    onError: () => {
+      toast({
+        title: language === "ru" ? "Не удалось сохранить профиль" : "Could not save profile",
+        description: language === "ru" ? "Попробуйте ещё раз чуть позже." : "Please try again later.",
+        variant: "destructive",
+      });
     },
   });
 
@@ -695,7 +705,7 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
 
   const handleCompleteGoal = () => {
     const goalText = effectiveGoal.trim();
-    if (!goalText) return;
+    if (!goalText || isGoalCompleted) return;
 
     setLocalState(updateLocalDashboardState((current) => ({
       ...current,
@@ -844,7 +854,7 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
           </div>
           <LanguageSwitcher compact />
           {onOpenFriends && (
-            <Button size="icon" variant="ghost" className="h-7 w-7" onClick={onOpenFriends} data-testid="button-open-friends">
+            <Button size="icon" variant="ghost" className="h-7 w-7" onClick={onOpenFriends} aria-label={t.friends} title={t.friends} data-testid="button-open-friends">
               <Users className="h-4 w-4" />
               <span className="sr-only">{t.friends}</span>
             </Button>
@@ -914,8 +924,9 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
             <div className="flex items-center gap-0.5 lg:hidden">
               <LanguageSwitcher compact touch />
               {onOpenFriends ? (
-                <Button size="icon" variant="ghost" className="h-10 w-10" onClick={onOpenFriends} data-testid="button-open-friends-mobile">
+                <Button size="icon" variant="ghost" className="h-10 w-10" onClick={onOpenFriends} aria-label={t.friends} title={t.friends} data-testid="button-open-friends-mobile">
                   <Users className="h-4 w-4" />
+                  <span className="sr-only">{t.friends}</span>
                 </Button>
               ) : null}
               <ConnectWallet compact touch hideIdentity />
@@ -983,7 +994,14 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
           onGoalComplete={handleCompleteGoal}
           isGoalCompleted={isGoalCompleted}
           isSavingGoal={saveGoalMutation.isPending}
-          onProfileSave={(profileData) => saveProfileMutation.mutate(profileData)}
+          onProfileSave={async (profileData) => {
+            try {
+              await saveProfileMutation.mutateAsync(profileData);
+              return true;
+            } catch {
+              return false;
+            }
+          }}
           isSavingProfile={saveProfileMutation.isPending}
           goalAnalysis={goalAnalysis}
           goalMomentum={goalMomentum}

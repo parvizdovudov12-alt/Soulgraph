@@ -1,4 +1,4 @@
-﻿import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,7 @@ import { ArrowLeft, UserPlus, UserMinus, Lock, Calendar } from "lucide-react";
 import LifeChart, { StateData as ChartStateData, NewsEvent as ChartNewsEvent } from "@/components/LifeChart";
 import type { UserProfile, StateData, NewsEvent } from "@shared/schema";
 import { useLanguage } from "@/lib/i18n";
+import type { Timeframe } from "@/lib/dateUtils";
 
 interface ViewUserData {
   user: {
@@ -29,6 +30,7 @@ interface ViewUserProps {
 const copy = {
   ru: {
     loading: "Загрузка...",
+    back: "Назад",
     userNotFound: "Пользователь не найден",
     profile: "Профиль",
     unknown: "Неизвестно",
@@ -43,6 +45,7 @@ const copy = {
   },
   en: {
     loading: "Loading...",
+    back: "Back",
     userNotFound: "User not found",
     profile: "Profile",
     unknown: "Unknown",
@@ -60,6 +63,7 @@ const copy = {
 export default function ViewUser({ userId, onBack }: ViewUserProps) {
   const { language } = useLanguage();
   const t = copy[language];
+  const [timeframe, setTimeframe] = useState<Timeframe>("1D");
   const { data, isLoading, error } = useQuery<ViewUserData>({ queryKey: ["/api/social/users", userId] });
 
   const followMutation = useMutation({ mutationFn: async () => apiRequest("POST", "/api/social/follow", { userId }), onSuccess: () => {
@@ -120,7 +124,7 @@ export default function ViewUser({ userId, onBack }: ViewUserProps) {
   if (error || !data) {
     return (
       <div className="min-h-screen bg-background px-4 pb-4 pt-[max(1rem,env(safe-area-inset-top))]">
-        <Button size="icon" variant="ghost" onClick={onBack} data-testid="button-back"><ArrowLeft className="h-5 w-5" /></Button>
+        <Button size="icon" variant="ghost" onClick={onBack} aria-label={t.back} title={t.back} data-testid="button-back"><ArrowLeft className="h-5 w-5" /></Button>
         <div className="text-center py-8 text-muted-foreground">{t.userNotFound}</div>
       </div>
     );
@@ -135,7 +139,7 @@ export default function ViewUser({ userId, onBack }: ViewUserProps) {
     <div className="min-h-screen bg-background text-foreground">
       <div className="px-4 pb-4 pt-[max(1rem,env(safe-area-inset-top))] max-w-4xl mx-auto">
         <div className="flex items-center gap-3 mb-4">
-          <Button size="icon" variant="ghost" onClick={onBack} data-testid="button-back"><ArrowLeft className="h-5 w-5" /></Button>
+          <Button size="icon" variant="ghost" onClick={onBack} aria-label={t.back} title={t.back} data-testid="button-back"><ArrowLeft className="h-5 w-5" /></Button>
           <h1 className="text-lg font-bold">{t.profile}</h1>
         </div>
 
@@ -173,7 +177,7 @@ export default function ViewUser({ userId, onBack }: ViewUserProps) {
           </Card>
         ) : hasData ? (
           <div>
-            {hasChartData && <Card className="p-4 mb-4"><LifeChart data={chartData} news={chartEvents} tokenName={data.user.tokenName || "SOUL"} visibleStates={{ mental: false, physical: false, moral: false, financial: false }} weights={{ mental: 0.25, physical: 0.25, moral: 0.25, financial: 0.25 }} chartType="line" /></Card>}
+            {hasChartData && <Card className="p-4 mb-4"><LifeChart data={chartData} news={chartEvents} tokenName={data.user.tokenName || "SOUL"} timeframe={timeframe} onTimeframeChange={setTimeframe} visibleStates={{ mental: false, physical: false, moral: false, financial: false }} weights={{ mental: 0.25, physical: 0.25, moral: 0.25, financial: 0.25 }} chartType="line" /></Card>}
             {hasEvents && (
               <Card className="p-4">
                 <h2 className="font-medium mb-3 flex items-center gap-2"><Calendar className="h-4 w-4" />{t.events} ({data.events!.length})</h2>

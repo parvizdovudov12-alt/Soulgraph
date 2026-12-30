@@ -4,6 +4,16 @@ import { BriefcaseBusiness, RefreshCw, Trash2, TrendingDown, TrendingUp } from "
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useLanguage } from "@/lib/i18n";
 import type { PortfolioAsset, PortfolioTransaction } from "@shared/schema";
@@ -301,6 +311,7 @@ export function PortfolioSection({ isAuthenticated }: { isAuthenticated: boolean
   const [currency, setCurrency] = useState<PortfolioCurrency>(() => getStoredPortfolioCurrency());
   const [quantity, setQuantity] = useState("");
   const [price, setPrice] = useState("");
+  const [pendingDelete, setPendingDelete] = useState<{ kind: "movement" | "asset"; id: string } | null>(null);
   const [priceDrafts, setPriceDrafts] = useState<Record<string, string>>({});
 
   const t =
@@ -315,6 +326,14 @@ export function PortfolioSection({ isAuthenticated }: { isAuthenticated: boolean
           description: "\u041e\u043f\u0438\u0441\u0430\u043d\u0438\u0435: \u043a\u0443\u0434\u0430 / \u043e\u0442\u043a\u0443\u0434\u0430",
           quantity: "\u041a\u043e\u043b-\u0432\u043e",
           price: "\u0426\u0435\u043d\u0430",
+          amount: "Сумма",
+          amountHint: "Введите сумму, чтобы записать прибыль или убыток",
+          addAsset: "В активы",
+          confirmDeleteRecordTitle: "Удалить запись?",
+          confirmDeleteRecordDesc: "Запись будет удалена из истории портфеля. Это действие нельзя отменить.",
+          confirmDeleteAssetTitle: "Удалить актив?",
+          confirmDeleteAssetDesc: "Актив будет удалён из портфеля. Это действие нельзя отменить.",
+          cancel: "Отмена",
           addFamily: "\u0414\u043e\u0431\u0430\u0432\u0438\u0442\u044c \u0441\u0435\u043c\u044c\u044e",
           profit: "\u041f\u0440\u0438\u0431\u044b\u043b\u044c",
           loss: "\u0423\u0431\u044b\u0442\u043e\u043a",
@@ -355,6 +374,14 @@ export function PortfolioSection({ isAuthenticated }: { isAuthenticated: boolean
           description: "Description: where / from",
           quantity: "Qty",
           price: "Price",
+          amount: "Amount",
+          amountHint: "Enter an amount to record profit or loss",
+          addAsset: "Add to assets",
+          confirmDeleteRecordTitle: "Delete record?",
+          confirmDeleteRecordDesc: "This portfolio record will be removed. This action cannot be undone.",
+          confirmDeleteAssetTitle: "Delete asset?",
+          confirmDeleteAssetDesc: "This asset will be removed from your portfolio. This action cannot be undone.",
+          cancel: "Cancel",
           addFamily: "Add family",
           profit: "Profit",
           loss: "Loss",
@@ -423,12 +450,15 @@ export function PortfolioSection({ isAuthenticated }: { isAuthenticated: boolean
 
   const addAssetMutation = useMutation({
     mutationFn: async (direction: "profit" | "loss") => {
-      const amount = quantityNumber > 1 ? quantityNumber * priceNumber : priceNumber;
+      const amount = priceNumber;
+      const categoryLabel = typeLabels[type];
+      const trimmedNote = name.trim();
+      const description = trimmedNote ? `${categoryLabel}: ${trimmedNote}` : categoryLabel;
       const response = await apiRequest("POST", "/api/portfolio/movements", {
         direction,
         amount,
         currency,
-        description: name.trim() || null,
+        description,
       });
       return response.json() as Promise<{ assets: PortfolioAsset[]; transaction: PortfolioTransaction }>;
     },
@@ -446,13 +476,15 @@ export function PortfolioSection({ isAuthenticated }: { isAuthenticated: boolean
 
   const addFamilyAssetMutation = useMutation({
     mutationFn: async () => {
+      const categoryLabel = typeLabels[type];
+      const assetValue = priceNumber > 0 ? priceNumber : 0;
       const response = await apiRequest("POST", "/api/portfolio/assets", {
-        symbol: typeLabels.children,
-        name: name || typeLabels.children,
-        type: "children",
+        symbol: categoryLabel,
+        name: name.trim() || categoryLabel,
+        type,
         quantity: 1,
-        entryPrice: 0,
-        currentPrice: 0,
+        entryPrice: assetValue,
+        currentPrice: assetValue,
       });
       return response.json() as Promise<{ assets: PortfolioAsset[]; transaction: PortfolioTransaction }>;
     },
@@ -589,9 +621,8 @@ export function PortfolioSection({ isAuthenticated }: { isAuthenticated: boolean
             ))}
           </SelectContent>
         </Select>
-        <Input value={name} onChange={(event) => setName(event.target.value)} placeholder={type === "children" ? t.name : t.description} className="col-span-2 h-8 border-white/10 bg-black/40 text-xs text-white" />
-        <Input value={quantity} onChange={(event) => setQuantity(event.target.value)} inputMode="decimal" placeholder={t.quantity} className="h-8 border-white/10 bg-black/40 text-xs text-white" />
-        <Input value={price} onChange={(event) => setPrice(event.target.value)} inputMode="decimal" placeholder={`${t.price} ${currency}`} className="h-8 border-white/10 bg-black/40 text-xs text-white" />
+        <Input value={name} onChange={(event) => setName(event.target.value)} placeholder={type === "children" ? t.name : t.description} className="col-span-2 h-8 border-white/10 bg-black/40 text-xs text-white" data-testid="input-portfolio-description" />
+        <Input value={price} onChange={(event) => setPrice(event.target.value)} inputMode="decimal" placeholder={`${t.amount} ${currency}`} className="col-span-2 h-8 border-white/10 bg-black/40 text-xs text-white" data-testid="input-portfolio-amount" />
       </div>
 
       <div className="mt-2 grid grid-cols-2 gap-2 lg:mt-1.5 lg:gap-1.5">
@@ -614,14 +645,29 @@ export function PortfolioSection({ isAuthenticated }: { isAuthenticated: boolean
           {t.loss}
         </Button>
       </div>
+      {isAuthenticated && !canAdd && !canAddFamilyWithoutPrice ? (
+        <p className="mt-1.5 text-[11px] text-white/55" data-testid="portfolio-amount-hint">{t.amountHint}</p>
+      ) : null}
       {canAddFamilyWithoutPrice ? (
         <Button
           type="button"
           disabled={addFamilyAssetMutation.isPending}
           onClick={() => addFamilyAssetMutation.mutate()}
           className="mt-2 h-8 w-full bg-cyan-300 text-xs font-semibold text-slate-950 hover:bg-cyan-200"
+          data-testid="button-add-portfolio-asset"
         >
           {t.addFamily}
+        </Button>
+      ) : canAdd ? (
+        <Button
+          type="button"
+          variant="outline"
+          disabled={addFamilyAssetMutation.isPending}
+          onClick={() => addFamilyAssetMutation.mutate()}
+          className="mt-2 h-8 w-full border-cyan-300/30 bg-cyan-300/10 text-xs font-semibold text-cyan-200 hover:bg-cyan-300/20"
+          data-testid="button-add-portfolio-asset"
+        >
+          {t.addAsset}: {typeLabels[type]}
         </Button>
       ) : null}
       {addAssetMutation.isError ? <p className="mt-2 text-xs leading-relaxed text-red-200">{t.addError}</p> : null}
@@ -657,7 +703,7 @@ export function PortfolioSection({ isAuthenticated }: { isAuthenticated: boolean
                     size="icon"
                     variant="outline"
                     className="h-7 w-7 border-red-300/25 bg-red-400/10 text-red-200 hover:bg-red-400/20"
-                    onClick={() => deleteMovementMutation.mutate(transaction.id)}
+                    onClick={() => setPendingDelete({ kind: "movement", id: transaction.id })} aria-label={t.delete} title={t.delete} data-testid={`button-delete-movement-${transaction.id}`}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                     <span className="sr-only">{t.delete}</span>
@@ -701,7 +747,7 @@ export function PortfolioSection({ isAuthenticated }: { isAuthenticated: boolean
                   <RefreshCw className="h-3.5 w-3.5" />
                   <span className="sr-only">{t.update}</span>
                 </Button>
-                <Button type="button" size="icon" variant="outline" className="h-8 w-8 border-red-300/25 bg-red-400/10 text-red-200 hover:bg-red-400/20" onClick={() => deleteAssetMutation.mutate(asset.id)}>
+                <Button type="button" size="icon" variant="outline" className="h-8 w-8 border-red-300/25 bg-red-400/10 text-red-200 hover:bg-red-400/20" onClick={() => setPendingDelete({ kind: "asset", id: asset.id })} aria-label={t.delete} title={t.delete} data-testid={`button-delete-asset-${asset.id}`}>
                   <Trash2 className="h-3.5 w-3.5" />
                   <span className="sr-only">{t.delete}</span>
                 </Button>
@@ -711,6 +757,35 @@ export function PortfolioSection({ isAuthenticated }: { isAuthenticated: boolean
         })}
       </div>
 
+      <AlertDialog open={Boolean(pendingDelete)} onOpenChange={(open) => { if (!open) setPendingDelete(null); }}>
+        <AlertDialogContent data-testid="dialog-delete-portfolio">
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {pendingDelete?.kind === "asset" ? t.confirmDeleteAssetTitle : t.confirmDeleteRecordTitle}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {pendingDelete?.kind === "asset" ? t.confirmDeleteAssetDesc : t.confirmDeleteRecordDesc}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t.cancel}</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (pendingDelete?.kind === "movement") {
+                  deleteMovementMutation.mutate(pendingDelete.id);
+                } else if (pendingDelete?.kind === "asset") {
+                  deleteAssetMutation.mutate(pendingDelete.id);
+                }
+                setPendingDelete(null);
+              }}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              data-testid="button-confirm-delete-portfolio"
+            >
+              {t.delete}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </section>
   );
 }

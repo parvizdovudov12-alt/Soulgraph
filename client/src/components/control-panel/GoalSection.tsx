@@ -2,6 +2,16 @@ import { useEffect, useState } from "react";
 import { Reorder } from "framer-motion";
 import { Check, ChevronDown, Pin, PinOff, Plus, Trash2 } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { momentumFromAnalysis, type GoalMomentum } from "@shared/goalMomentum";
 import type { GoalAnalysisResult } from "@/lib/goalCoach";
 import { useLanguage } from "@/lib/i18n";
@@ -77,7 +87,9 @@ export function GoalSection({
   const periodMomentum = momentumFromAnalysis(goalAnalysis);
   const editLabel = languageSafeSetGoal(t.setGoal, hasGoal);
   const shortEdit = !hasGoal ? (language === "ru" ? "Поставить" : "Set") : (language === "ru" ? "Изменить" : "Edit");
-  const shortDone = language === "ru" ? "Выполнена" : "Done";
+  const shortDone = isGoalCompleted
+    ? (language === "ru" ? "✓ Достигнута" : "✓ Reached")
+    : (language === "ru" ? "Выполнена" : "Complete");
   const percentLabel = !hasGoal || goalMomentum.tone === "empty" ? "—" : `${goalMomentum.percent}%`;
 
   return (
@@ -86,7 +98,7 @@ export function GoalSection({
         <div className="flex items-baseline gap-2">
           <button
             type="button"
-            onClick={() => hasGoal && setShowFullGoal((current) => !current)}
+            onClick={() => hasGoal && goal.trim().length > 35 && setShowFullGoal((current) => !current)}
             disabled={!hasGoal}
             className="min-w-0 flex-1 truncate text-left text-[13px] font-semibold text-white disabled:cursor-default"
             data-testid="button-toggle-full-goal"
@@ -125,11 +137,12 @@ export function GoalSection({
               <button
                 type="button"
                 onClick={onGoalComplete}
-                className={`${actionButtonClass} ${isGoalCompleted ? "text-[#20b26c]" : ""}`}
+                disabled={isGoalCompleted}
+                className={`${actionButtonClass} ${isGoalCompleted ? "border-[#20b26c]/40 bg-[#13281f] text-[#20b26c] disabled:opacity-90" : ""}`}
                 data-testid="button-complete-goal"
                 aria-pressed={isGoalCompleted}
-                aria-label={t.goalCompleted}
-                title={t.completeGoal}
+                aria-label={isGoalCompleted ? (language === "ru" ? "Цель достигнута" : "Goal reached") : t.completeGoal}
+                title={isGoalCompleted ? (language === "ru" ? "Цель достигнута" : "Goal reached") : t.completeGoal}
               >
                 {shortDone}
               </button>
@@ -308,7 +321,9 @@ function DailyTasksPanel({
   onToggleDailyTaskPin: (taskId: string) => void;
   onReorderDailyTasks: (taskIds: string[]) => void;
 }) {
+  const { language } = useLanguage();
   const [isTasksExpanded, setIsTasksExpanded] = useState(false);
+  const [pendingDeleteTaskId, setPendingDeleteTaskId] = useState<string | null>(null);
   const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
   const [reorderTaskIds, setReorderTaskIds] = useState<string[]>([]);
   const impactItems = [
@@ -494,7 +509,7 @@ function DailyTasksPanel({
                       type="button"
                       data-no-task-drag="true"
                       onPointerDown={(event) => event.stopPropagation()}
-                      onClick={() => onDeleteDailyTask(task.id)}
+                      onClick={() => setPendingDeleteTaskId(task.id)}
                       className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-white/10 bg-white/5 text-[#848e9c] transition hover:text-white"
                       aria-label={t.deleteTask}
                       data-testid={`button-delete-task-${task.id}`}
@@ -510,6 +525,29 @@ function DailyTasksPanel({
           )}
         </div>
       ) : null}
+      <AlertDialog open={Boolean(pendingDeleteTaskId)} onOpenChange={(open) => { if (!open) setPendingDeleteTaskId(null); }}>
+        <AlertDialogContent data-testid="dialog-delete-task">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{language === "ru" ? "Удалить задачу?" : "Delete task?"}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {language === "ru" ? "Ежедневная задача будет удалена." : "This daily task will be deleted."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{language === "ru" ? "Отмена" : "Cancel"}</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (pendingDeleteTaskId) onDeleteDailyTask(pendingDeleteTaskId);
+                setPendingDeleteTaskId(null);
+              }}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              data-testid="button-confirm-delete-task"
+            >
+              {language === "ru" ? "Удалить" : "Delete"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

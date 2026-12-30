@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   AreaSeries,
   CandlestickSeries,
@@ -7,6 +7,7 @@ import {
   HistogramSeries,
   LineSeries,
   LineStyle,
+  TrackingModeExitMode,
   createChart,
   createTextWatermark,
   type IChartApi,
@@ -16,7 +17,7 @@ import {
   type Time,
   type UTCTimestamp,
 } from "lightweight-charts";
-import { Expand, Minus, Plus, Shrink } from "lucide-react";
+import { Expand, Minus, Plus, Shrink, ArrowRightToLine, HelpCircle } from "lucide-react";
 import NewsPopup from "./NewsPopup";
 import { formatPeriodLabel, type Timeframe } from "@/lib/dateUtils";
 import { useLanguage } from "@/lib/i18n";
@@ -98,6 +99,8 @@ const MA_COLORS = { ma7: "#f0b90b", ma14: "#b388ff", ma28: "#5b8def" } as const;
 
 const TIMEFRAMES: Timeframe[] = ["1m", "1D", "1W", "1M", "1Y"];
 const BAR_MIN = 3;
+const LONG_PRESS_MS = 450;
+const LONG_PRESS_TOLERANCE = 9;
 
 function axisLabelChars(timeframe: Timeframe): number {
   switch (timeframe) {
@@ -245,6 +248,7 @@ export default function LifeChart({
   const [view, setView] = useState<ChartView>(chartType === "line" ? "line" : "candles");
   const [overlays, setOverlays] = useState<Record<OverlayKey, boolean>>({ ma: true, ema: false, boll: false, sar: false });
   const [bottomStudy, setBottomStudy] = useState<BottomStudy>("mavol");
+  const [showStudyHelp, setShowStudyHelp] = useState(false);
   const [hoverTime, setHoverTime] = useState<number | null>(null);
   const [rings, setRings] = useState<Array<{ key: string; x: number; y: number; direction: GoalDirection }>>([]);
   const [extremes, setExtremes] = useState<{ high: { x: number; y: number; value: number }; low: { x: number; y: number; value: number } } | null>(null);
@@ -383,6 +387,9 @@ export default function LifeChart({
     setPopupPosition({ x: clientX, y: clientY });
   };
 
+  const openChartEventsRef = useRef(openEvents);
+  openChartEventsRef.current = openEvents;
+
   const fitChart = () => {
     try {
       chartRef.current?.timeScale().fitContent();
@@ -475,6 +482,9 @@ export default function LifeChart({
       localization: {
         locale: language === "ru" ? "ru-RU" : "en-US",
         timeFormatter: (time: Time) => formatPeriodLabel(nearestCandleTime(time, candlesRef.current), timeframe, language),
+      },
+      trackingMode: {
+        exitMode: TrackingModeExitMode.OnTouchEnd,
       },
       handleScroll: {
         mouseWheel: true,
@@ -596,6 +606,7 @@ export default function LifeChart({
     const onRange = () => updateRingsRef.current();
     chart.timeScale().subscribeVisibleLogicalRangeChange(onRange);
     chart.subscribeCrosshairMove((param) => {
+      if (gesture?.active) return;
       if (!param.time || !param.point) {
         setHoverTime(null);
         return;
@@ -603,18 +614,254 @@ export default function LifeChart({
       const time = asUnix(param.time as Time);
       setHoverTime(candlesRef.current.some((candle) => candle.time === time) ? time : null);
     });
-    chart.subscribeClick((param) => {
-      if (!param.time || !param.point || !chartContainerRef.current) return;
-      const time = asUnix(param.time as Time);
-      const candle = candlesRef.current.find((item) => item.time === time);
-      if (!candle || candle.events.length === 0) return;
-      const rect = chartContainerRef.current.getBoundingClientRect();
-      openEvents(candle.events, rect.left + param.point.x, rect.top + param.point.y);
-    });
+    let gesture: {
+      pointerId: number;
+      pointerType: string;
+      startX: number;
+      startY: number;
+      timer: number | null;
+      active: boolean;
+      cancelled: boolean;
+      selectedTime: number | null;
+    } | null = null;
+    let suppressClick = false;
+
+    const clearTimer = () => {
+      if (gesture?.timer != null) {
+        window.clearTimeout(gesture.timer);
+        gesture.timer = null;
+      }
+    };
+
+    const selectAt = (clientX: number, clientY: number, clamp: boolean) => {
+      if (!gesture) return;
+      const rect = container.getBoundingClientRect();
+      const pane = chart.paneSize(0);
+      let x = clientX - rect.left;
+      const y = clientY - rect.top;
+      if (!clamp && (x < 0 || y < 0 || x > pane.width || y > pane.height)) return;
+      x = Math.max(0, Math.min(x, pane.width));
+      const logical = chart.timeScale().coordinateToLogical(x);
+      if (logical === null) return;
+      const candles = candlesRef.current;
+      const index = Math.round(logical);
+      const candle = candles[clamp ? Math.max(0, Math.min(index, candles.length - 1)) : index];
+      if (!candle) return;
+      const series = mainSeriesRef.current;
+      if (series) chart.setCrosshairPosition(candle.close, candle.time as UTCTimestamp, series);
+      setHoverTime(candle.time);
+      if (candle.events.length > 0 && gesture.selectedTime !== candle.time) {
+        gesture.selectedTime = candle.time;
+        openChartEventsRef.current(candle.events, clientX, clientY);
+      }
+    };
+
+    const finishGesture = () => {
+      clearTimer();
+      if (gesture?.active) {
+        chart.applyOptions({
+          handleScroll: {
+            mouseWheel: true,
+            pressedMouseMove: true,
+            horzTouchDrag: true,
+            vertTouchDrag: false,
+          },
+          handleScale: {
+            axisPressedMouseMove: true,
+            mouseWheel: true,
+            pinch: true,
+          },
+        });
+        suppressClick = true;
+        if (container.hasPointerCapture(gesture.pointerId)) {
+          container.releasePointerCapture(gesture.pointerId);
+        }
+      }
+      gesture = null;
+    };
+
+    const cancelGesture = () => {
+      if (!gesture) return;
+      clearTimer();
+      if (!gesture.active) gesture.cancelled = true;
+    };
+
+    const onPointerDown = (event: PointerEvent) => {
+      suppressClick = false;
+      // Recover if the previous gesture ended outside the page.
+      if (gesture && event.isPrimary) finishGesture();
+      if (gesture) {
+        if (gesture.pointerId !== event.pointerId) {
+          finishGesture();
+          gesture = {
+            pointerId: event.pointerId,
+            pointerType: event.pointerType,
+            startX: event.clientX,
+            startY: event.clientY,
+            timer: null,
+            active: false,
+            cancelled: true,
+            selectedTime: null,
+          };
+        }
+        return;
+      }
+      if (!container.contains(event.target as Node)) return;
+      if (!event.isPrimary || event.button !== 0) return;
+      gesture = {
+        pointerId: event.pointerId,
+        pointerType: event.pointerType,
+        startX: event.clientX,
+        startY: event.clientY,
+        timer: null,
+        active: false,
+        cancelled: false,
+        selectedTime: null,
+      };
+      gesture.timer = window.setTimeout(() => {
+        if (!gesture || gesture.cancelled) return;
+        gesture.timer = null;
+        const rect = container.getBoundingClientRect();
+        const pane = chart.paneSize(0);
+        const x = gesture.startX - rect.left;
+        const y = gesture.startY - rect.top;
+        if (x < 0 || y < 0 || x > pane.width || y > pane.height) {
+          gesture.cancelled = true;
+          return;
+        }
+        gesture.active = true;
+        chart.applyOptions({
+          handleScroll: {
+            mouseWheel: true,
+            pressedMouseMove: false,
+            horzTouchDrag: false,
+            vertTouchDrag: false,
+          },
+          handleScale: {
+            axisPressedMouseMove: false,
+            mouseWheel: true,
+            pinch: false,
+          },
+        });
+        try {
+          container.setPointerCapture(gesture.pointerId);
+        } catch {
+          // The pointer may already have been released.
+        }
+        selectAt(gesture.startX, gesture.startY, false);
+      }, LONG_PRESS_MS);
+    };
+
+    const movedTooFar = (event: PointerEvent) =>
+      gesture !== null &&
+      Math.hypot(event.clientX - gesture.startX, event.clientY - gesture.startY) > LONG_PRESS_TOLERANCE;
+
+    const onPointerMove = (event: PointerEvent) => {
+      if (!gesture || gesture.pointerId !== event.pointerId || gesture.cancelled) return;
+      if (gesture.active) {
+        selectAt(event.clientX, event.clientY, true);
+      } else if (movedTooFar(event)) {
+        cancelGesture();
+      }
+    };
+
+    const onPointerUp = (event: PointerEvent) => {
+      if (!gesture) return;
+      if (gesture.pointerId === event.pointerId) {
+        if (gesture.active) selectAt(event.clientX, event.clientY, true);
+        finishGesture();
+      } else if (gesture.cancelled && event.isPrimary) {
+        finishGesture();
+      }
+    };
+
+    const onPointerCancel = (event: PointerEvent) => {
+      if (!gesture) return;
+      if (gesture.pointerId === event.pointerId || gesture.cancelled) finishGesture();
+    };
+
+    const onTouchStart = (event: TouchEvent) => {
+      if (event.touches.length > 1 && gesture) {
+        finishGesture();
+      }
+    };
+
+    const onTouchCancel = () => {
+      finishGesture();
+    };
+
+    const onTouchMove = (event: TouchEvent) => {
+      if (!gesture) return;
+      if (gesture.active) {
+        if (event.cancelable) event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      const touch = event.touches[0];
+      if (
+        touch &&
+        Math.hypot(touch.clientX - gesture.startX, touch.clientY - gesture.startY) > LONG_PRESS_TOLERANCE
+      ) {
+        cancelGesture();
+      }
+    };
+
+    const preventChartDrag = (event: MouseEvent) => {
+      if (gesture?.active && gesture.pointerType === "mouse") {
+        event.stopPropagation();
+      }
+    };
+
+    const onContextMenu = (event: Event) => {
+      event.preventDefault();
+    };
+
+    const onClickCapture = (event: MouseEvent) => {
+      if (!suppressClick) return;
+      suppressClick = false;
+      const target = event.target as Element | null;
+      if (target?.closest('[data-testid="chart-container"], [data-testid="popup-news"]')) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+
+    const onWheel = () => cancelGesture();
+    const onBlur = () => finishGesture();
+
+    window.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("pointermove", onPointerMove, true);
+    window.addEventListener("pointerup", onPointerUp, true);
+    window.addEventListener("pointercancel", onPointerCancel, true);
+    window.addEventListener("click", onClickCapture, true);
+    window.addEventListener("blur", onBlur);
+    container.addEventListener("touchstart", onTouchStart, { passive: true, capture: true });
+    container.addEventListener("touchmove", onTouchMove, { passive: false });
+    container.addEventListener("touchcancel", onTouchCancel);
+    container.addEventListener("mousemove", preventChartDrag, true);
+    container.addEventListener("contextmenu", onContextMenu);
+    container.addEventListener("wheel", onWheel, { passive: true });
+
+    const cleanupGestures = () => {
+      finishGesture();
+      window.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("pointermove", onPointerMove, true);
+      window.removeEventListener("pointerup", onPointerUp, true);
+      window.removeEventListener("pointercancel", onPointerCancel, true);
+      window.removeEventListener("click", onClickCapture, true);
+      window.removeEventListener("blur", onBlur);
+      container.removeEventListener("touchstart", onTouchStart, true);
+      container.removeEventListener("touchmove", onTouchMove);
+      container.removeEventListener("touchcancel", onTouchCancel);
+      container.removeEventListener("mousemove", preventChartDrag, true);
+      container.removeEventListener("contextmenu", onContextMenu);
+      container.removeEventListener("wheel", onWheel);
+    };
 
     preserveRangeRef.current = false;
 
     return () => {
+      cleanupGestures();
       chart.timeScale().unsubscribeVisibleLogicalRangeChange(onRange);
       chart.remove();
       chartRef.current = null;
@@ -861,7 +1108,6 @@ export default function LifeChart({
         high: "М",
         low: "Мин",
         close: "З",
-        events: "События",
         emptyRange: "Нет событий за этот период",
         flat: "Нет событий — линия на нуле",
         toward: "Зелёная обводка — ближе к цели",
@@ -879,7 +1125,6 @@ export default function LifeChart({
         high: "H",
         low: "L",
         close: "C",
-        events: "Events",
         emptyRange: "No events in this range",
         flat: "No events — flat at zero",
         toward: "Green ring — closer to the goal",
@@ -892,8 +1137,6 @@ export default function LifeChart({
     { id: "area", label: copy.area },
   ];
   const hasGoalHighlights = towardIds.size > 0 || awayIds.size > 0;
-  const hoveredEvents = hoverTime !== null ? activeCandle?.events ?? [] : [];
-
   const formatStudy = (value: number | null) => (value == null ? "—" : value.toFixed(2));
   const maLegend = (
     <>
@@ -909,30 +1152,43 @@ export default function LifeChart({
       <span className="text-[#5b8def]">MA28: {formatStudy(studyReadout.ma28)}</span>
     </>
   );
-  const overlayButtons: Array<{ id: OverlayKey; label: string }> = [
-    { id: "ma", label: "MA" },
-    { id: "ema", label: "EMA" },
-    { id: "boll", label: "BOLL" },
-    { id: "sar", label: "SAR" },
-  ];
-  const bottomButtons: Array<{ id: BottomStudy; label: string }> = [
-    { id: "mavol", label: "MAVOL" },
-    { id: "macd", label: "MACD" },
-    { id: "kdj", label: "KDJ" },
-  ];
+  const overlayButtons: Array<{ id: OverlayKey; label: string; hint: string }> = language === "ru"
+    ? [
+        { id: "ma", label: "MA", hint: "Скользящее среднее — общий тренд" },
+        { id: "ema", label: "EMA", hint: "Быстрое среднее — реакция на свежие события" },
+        { id: "boll", label: "BOLL", hint: "Коридор обычных колебаний" },
+        { id: "sar", label: "SAR", hint: "Точки возможного разворота" },
+      ]
+    : [
+        { id: "ma", label: "MA", hint: "Moving average — overall trend" },
+        { id: "ema", label: "EMA", hint: "Fast average — reacts to recent events" },
+        { id: "boll", label: "BOLL", hint: "Normal range channel" },
+        { id: "sar", label: "SAR", hint: "Potential reversal points" },
+      ];
+  const bottomButtons: Array<{ id: BottomStudy; label: string; hint: string }> = language === "ru"
+    ? [
+        { id: "mavol", label: "MAVOL", hint: "Количество событий по дням" },
+        { id: "macd", label: "MACD", hint: "Сила и направление импульса" },
+        { id: "kdj", label: "KDJ", hint: "Индикатор перегрева и усталости" },
+      ]
+    : [
+        { id: "mavol", label: "MAVOL", hint: "Event activity per period" },
+        { id: "macd", label: "MACD", hint: "Trend momentum strength" },
+        { id: "kdj", label: "KDJ", hint: "Overbought / fatigue oscillator" },
+      ];
 
   return (
     <div className={presentation === "bybit" ? "relative flex h-full min-h-0 flex-1 flex-col bg-black" : "flex h-[68vh] min-h-[460px] flex-col overflow-hidden rounded-sm border border-white/10 bg-[#0b0e11] shadow-[0_18px_70px_rgba(0,0,0,0.45)] sm:h-[62vh] lg:h-full lg:min-h-0"} data-testid="life-chart">
       {presentation === "bybit" && !simplified ? (
         <>
-          <div className="flex shrink-0 items-center gap-2 px-3 py-1 text-[12px] text-[#848e9c] lg:h-6 lg:px-2 lg:py-0">
-            <span className="shrink-0">{language === "ru" ? "Группа" : "Group"}</span>
-            <div className="flex min-w-0 gap-3 overflow-x-auto">
+          <div className="flex shrink-0 items-center gap-2 px-3 py-1 text-[12px] text-[#848e9c] max-[359px]:gap-1 max-[359px]:px-2 lg:h-7 lg:px-2 lg:py-0">
+            <span className="hidden shrink-0 sm:inline">{language === "ru" ? "Группа" : "Group"}</span>
+            <div className="flex min-w-0 gap-3 overflow-x-auto max-[359px]:gap-2">
               {TIMEFRAMES.map((option) => (
                 <button
                   key={option}
                   type="button"
-                  className={`shrink-0 ${timeframe === option ? "font-semibold text-white" : ""}`}
+                  className={`shrink-0 py-1 ${timeframe === option ? "font-semibold text-white" : ""}`}
                   onClick={() => onTimeframeChange?.(option)}
                   data-testid={`button-chart-timeframe-${timeframeTestId(option)}`}
                   title={timeframeButtonTitle(option, language)}
@@ -941,10 +1197,10 @@ export default function LifeChart({
                 </button>
               ))}
             </div>
-            <div className="ml-auto flex shrink-0 items-center gap-1">
-              <button type="button" className="flex h-6 w-6 items-center justify-center text-[#848e9c]" onClick={() => zoomChart("out")} data-testid="button-chart-zoom-out" title={copy.zoomOut}><Minus className="h-3.5 w-3.5" /></button>
-              <button type="button" className="flex h-6 w-6 items-center justify-center text-[#848e9c]" onClick={() => zoomChart("in")} data-testid="button-chart-zoom-in" title={copy.zoomIn}><Plus className="h-3.5 w-3.5" /></button>
-              <button type="button" className="flex h-6 w-6 items-center justify-center text-[#848e9c]" onClick={goToLatest} data-testid="button-chart-latest" title={copy.latest}><Expand className="h-3.5 w-3.5" /></button>
+            <div className="ml-auto flex shrink-0 items-center gap-1 max-[359px]:gap-0">
+              <button type="button" className="flex h-7 w-7 items-center justify-center text-[#848e9c] lg:h-6 lg:w-6" onClick={() => zoomChart("out")} data-testid="button-chart-zoom-out" title={copy.zoomOut} aria-label={copy.zoomOut}><Minus className="h-3.5 w-3.5" /></button>
+              <button type="button" className="flex h-7 w-7 items-center justify-center text-[#848e9c] lg:h-6 lg:w-6" onClick={() => zoomChart("in")} data-testid="button-chart-zoom-in" title={copy.zoomIn} aria-label={copy.zoomIn}><Plus className="h-3.5 w-3.5" /></button>
+              <button type="button" className="flex h-7 w-7 items-center justify-center text-[#848e9c] lg:h-6 lg:w-6" onClick={goToLatest} data-testid="button-chart-latest" title={copy.latest} aria-label={copy.latest}><ArrowRightToLine className="h-3.5 w-3.5" /></button>
             </div>
           </div>
           <div className="flex shrink-0 gap-3 overflow-x-auto px-3 pb-1 font-mono text-[11px] lg:hidden" data-testid="chart-ma-legend">
@@ -1008,12 +1264,12 @@ export default function LifeChart({
             })}
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1">
           {viewOptions.map((option) => (
             <button
               key={option.id}
               type="button"
-              className={`h-7 rounded px-2 text-[11px] font-semibold ${view === option.id ? "bg-[#f7a600]/15 text-[#f7a600]" : "text-[#848e9c] hover:text-white"}`}
+              className={`h-7 shrink-0 rounded px-2 text-[11px] font-semibold ${view === option.id ? "bg-[#f7a600]/15 text-[#f7a600]" : "text-[#848e9c] hover:text-white"}`}
               onClick={() => {
                 preserveRangeRef.current = false;
                 setView(option.id);
@@ -1023,16 +1279,16 @@ export default function LifeChart({
               {option.label}
             </button>
           ))}
-          <button type="button" className="flex h-7 w-7 items-center justify-center rounded border border-white/10 text-[#d8dee9] hover:border-[#f7a600]/70" onClick={() => zoomChart("out")} title={copy.zoomOut} data-testid="button-chart-zoom-out">
+          <button type="button" className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-white/10 text-[#d8dee9] hover:border-[#f7a600]/70" onClick={() => zoomChart("out")} title={copy.zoomOut} aria-label={copy.zoomOut} data-testid="button-chart-zoom-out">
             <Minus className="h-3.5 w-3.5" />
           </button>
-          <button type="button" className="flex h-7 w-7 items-center justify-center rounded border border-white/10 text-[#d8dee9] hover:border-[#f7a600]/70" onClick={() => zoomChart("in")} title={copy.zoomIn} data-testid="button-chart-zoom-in">
+          <button type="button" className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-white/10 text-[#d8dee9] hover:border-[#f7a600]/70" onClick={() => zoomChart("in")} title={copy.zoomIn} aria-label={copy.zoomIn} data-testid="button-chart-zoom-in">
             <Plus className="h-3.5 w-3.5" />
           </button>
-          <button type="button" className="flex h-7 w-7 items-center justify-center rounded border border-white/10 text-[#d8dee9] hover:border-[#f7a600]/70" onClick={fitChart} title={copy.fit}>
+          <button type="button" className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-white/10 text-[#d8dee9] hover:border-[#f7a600]/70" onClick={fitChart} title={copy.fit} aria-label={copy.fit}>
             <Expand className="h-3.5 w-3.5" />
           </button>
-          <button type="button" className="h-7 rounded border border-white/10 px-2 text-[11px] font-semibold text-[#d8dee9] hover:border-[#f7a600]/70" onClick={goToLatest} data-testid="button-chart-latest">
+          <button type="button" className="h-7 shrink-0 whitespace-nowrap rounded border border-white/10 px-2 text-[11px] font-semibold text-[#d8dee9] hover:border-[#f7a600]/70" onClick={goToLatest} data-testid="button-chart-latest">
             {copy.latest}
           </button>
         </div>
@@ -1042,8 +1298,8 @@ export default function LifeChart({
       <div className={`relative min-h-0 flex-1 ${presentation === "bybit" ? "bg-black" : "min-h-[280px] bg-[#0b0e11]"}`}>
         <div
           ref={chartContainerRef}
-          className="absolute inset-0"
-          style={{ touchAction: "pan-y" }}
+          className="absolute inset-0 select-none"
+          style={{ touchAction: "pan-y", WebkitTouchCallout: "none", WebkitUserSelect: "none" }}
           data-testid="chart-container"
         />
         {presentation === "bybit" && !simplified ? (
@@ -1079,18 +1335,6 @@ export default function LifeChart({
               {formatSigned(change.change)} ({formatSigned(change.changePercent)}%)
             </span>
           </div>
-          ) : null}
-          {hoveredEvents.length > 0 ? (
-            <div className="mt-1 max-w-md rounded border border-white/10 bg-[#12161c]/95 px-2 py-1.5 text-[11px] text-[#eaecef] shadow-lg" data-testid="chart-event-legend">
-              <div className="mb-1 text-[#848e9c]">{copy.events}: {hoveredEvents.length}</div>
-              {hoveredEvents.slice(0, 4).map((event, index) => (
-                <div key={`${event.id ?? event.text}-${index}`} className="truncate">
-                  <span className={event.type === "positive" ? "text-[#20b26c]" : "text-[#ef454a]"}>{event.type === "positive" ? "↑" : "↓"}</span>{" "}
-                  {event.text}
-                </div>
-              ))}
-              {hoveredEvents.length > 4 ? <div className="text-[#848e9c]">+{hoveredEvents.length - 4}</div> : null}
-            </div>
           ) : null}
           {built.emptyReason === "no-events" ? <div className="mt-1 text-[11px] text-[#848e9c]">{copy.flat}</div> : null}
         </div>
@@ -1139,31 +1383,56 @@ export default function LifeChart({
       </div>
 
       {presentation === "bybit" && !simplified ? (
-        <div className="flex shrink-0 items-center gap-3 overflow-x-auto border-t border-white/10 px-3 py-1.5 text-[11px] font-semibold lg:h-7 lg:gap-2.5 lg:px-2 lg:py-0" data-testid="chart-indicator-tabs">
-          {overlayButtons.map((button) => (
+        <>
+          <div className="flex shrink-0 items-center gap-2.5 overflow-x-auto border-t border-white/10 px-3 py-1 text-[11px] font-semibold lg:h-8 lg:gap-2 lg:px-2 lg:py-0" data-testid="chart-indicator-tabs">
+            {overlayButtons.map((button) => (
+              <button
+                key={button.id}
+                type="button"
+                className={`min-h-[28px] shrink-0 px-0.5 ${overlays[button.id] ? "text-[#f0b90b]" : "text-[#848e9c]"}`}
+                onClick={() => setOverlays((current) => ({ ...current, [button.id]: !current[button.id] }))}
+                title={button.hint}
+                data-testid={`button-study-${button.id}`}
+              >
+                {button.label}
+              </button>
+            ))}
+            <span className="h-3 w-px shrink-0 bg-white/15" />
+            {bottomButtons.map((button) => (
+              <button
+                key={button.id}
+                type="button"
+                className={`min-h-[28px] shrink-0 px-0.5 ${bottomStudy === button.id ? "text-white" : "text-[#848e9c]"}`}
+                onClick={() => setBottomStudy(button.id)}
+                title={button.hint}
+                data-testid={`button-study-${button.id}`}
+              >
+                {button.label}
+              </button>
+            ))}
             <button
-              key={button.id}
               type="button"
-              className={overlays[button.id] ? "text-[#f0b90b]" : "text-[#848e9c]"}
-              onClick={() => setOverlays((current) => ({ ...current, [button.id]: !current[button.id] }))}
-              data-testid={`button-study-${button.id}`}
+              onClick={() => setShowStudyHelp((current) => !current)}
+              aria-expanded={showStudyHelp}
+              aria-label={language === "ru" ? "Что означают индикаторы" : "What indicators mean"}
+              title={language === "ru" ? "Что означают индикаторы" : "What indicators mean"}
+              data-testid="button-study-help"
+              className={`ml-auto flex h-7 w-7 shrink-0 items-center justify-center rounded ${showStudyHelp ? "bg-white/10 text-[#f0b90b]" : "text-[#848e9c] hover:text-white"}`}
             >
-              {button.label}
+              <HelpCircle className="h-3.5 w-3.5" />
             </button>
-          ))}
-          <span className="h-3 w-px bg-white/15" />
-          {bottomButtons.map((button) => (
-            <button
-              key={button.id}
-              type="button"
-              className={bottomStudy === button.id ? "text-white" : "text-[#848e9c]"}
-              onClick={() => setBottomStudy(button.id)}
-              data-testid={`button-study-${button.id}`}
-            >
-              {button.label}
-            </button>
-          ))}
-        </div>
+          </div>
+          {showStudyHelp ? (
+            <div className="relative z-20 grid grid-cols-1 gap-1 border-t border-white/10 bg-[#0b0e11] px-3 py-2 text-[11px] text-[#b8c0cc] sm:grid-cols-2" data-testid="study-help-panel">
+              {[...overlayButtons, ...bottomButtons].map((item) => (
+                <div key={item.id} className="flex gap-1.5">
+                  <span className="shrink-0 font-mono font-semibold text-[#f0b90b]">{item.label}</span>
+                  <span>— {item.hint}</span>
+                </div>
+              ))}
+            </div>
+          ) : null}
+        </>
       ) : null}
       {children}
 
@@ -1171,10 +1440,10 @@ export default function LifeChart({
         <NewsPopup
           events={selectedNews}
           onClose={() => setSelectedNews([])}
-          onDelete={(eventId) => {
-            onDeleteEvent?.(eventId);
+          onDelete={onDeleteEvent ? (eventId) => {
+            onDeleteEvent(eventId);
             setSelectedNews([]);
-          }}
+          } : undefined}
           onDeleteAll={onDeleteAllDayEvents ? () => {
             const eventIds = selectedNews.map((event) => event.id).filter((id): id is string => Boolean(id));
             onDeleteAllDayEvents(eventIds, () => setSelectedNews([]));

@@ -1,4 +1,4 @@
-﻿import { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -41,6 +41,10 @@ const copy = {
     financial: "Финансовое",
     media: "Медиафайлы (опционально)",
     upload: "Загрузить фото/видео",
+    mediaHint: "Фото или видео, до 10 МБ",
+    fileTooLarge: "Файл больше 10 МБ и не был добавлен",
+    fileUnsupported: "Поддерживаются только фото и видео",
+    removeMedia: "Удалить файл",
     cancel: "Отмена",
     add: "Добавить",
   },
@@ -57,6 +61,10 @@ const copy = {
     financial: "Financial",
     media: "Media files (optional)",
     upload: "Upload photo/video",
+    mediaHint: "Photo or video, up to 10 MB",
+    fileTooLarge: "File is larger than 10 MB and was not added",
+    fileUnsupported: "Only images and videos are supported",
+    removeMedia: "Remove file",
     cancel: "Cancel",
     add: "Add",
   },
@@ -68,12 +76,14 @@ export default function NewsModal({ open, onClose, type, onSubmit }: NewsModalPr
   const [text, setText] = useState("");
   const [impact, setImpact] = useState({ mental: 0, physical: 0, moral: 0, financial: 0 });
   const [mediaFiles, setMediaFiles] = useState<{ type: "image" | "video"; url: string }[]>([]);
+  const [mediaError, setMediaError] = useState<string | null>(null);
 
   useEffect(() => {
     if (open) {
       setText("");
       setImpact({ mental: 0, physical: 0, moral: 0, financial: 0 });
       setMediaFiles([]);
+      setMediaError(null);
     }
   }, [open]);
 
@@ -89,10 +99,18 @@ export default function NewsModal({ open, onClose, type, onSubmit }: NewsModalPr
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files) return;
+    setMediaError(null);
 
+    const errors: string[] = [];
     Array.from(files).forEach((file) => {
-      if (file.size > 10 * 1024 * 1024) return;
-      if (!file.type.startsWith("image/") && !file.type.startsWith("video/")) return;
+      if (file.size > 10 * 1024 * 1024) {
+        errors.push(`${file.name}: ${t.fileTooLarge}`);
+        return;
+      }
+      if (!file.type.startsWith("image/") && !file.type.startsWith("video/")) {
+        errors.push(`${file.name}: ${t.fileUnsupported}`);
+        return;
+      }
       const reader = new FileReader();
       reader.onload = (event) => {
         const url = event.target?.result as string;
@@ -101,6 +119,10 @@ export default function NewsModal({ open, onClose, type, onSubmit }: NewsModalPr
       };
       reader.readAsDataURL(file);
     });
+    if (errors.length > 0) {
+      setMediaError(errors[0]);
+    }
+    e.target.value = "";
   };
 
   const removeMedia = (index: number) => setMediaFiles((prev) => prev.filter((_, i) => i !== index));
@@ -148,7 +170,9 @@ export default function NewsModal({ open, onClose, type, onSubmit }: NewsModalPr
                 <Upload className="w-3 h-3 md:w-4 md:h-4" />
                 {t.upload}
               </Button>
+              <span className="text-[11px] text-muted-foreground" data-testid="text-media-hint">{t.mediaHint}</span>
             </div>
+            {mediaError ? <p className="text-xs text-negative" data-testid="text-media-error">{mediaError}</p> : null}
 
             {mediaFiles.length > 0 && (
               <div className="grid grid-cols-2 gap-1.5 md:gap-2">
@@ -158,8 +182,8 @@ export default function NewsModal({ open, onClose, type, onSubmit }: NewsModalPr
                     <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
                       {media.type === "image" ? <ImageIcon className="w-6 h-6 text-white" /> : <Video className="w-6 h-6 text-white" />}
                     </div>
-                    <button onClick={() => removeMedia(index)} className="absolute top-1 right-1 bg-negative rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity" data-testid={`button-remove-media-${index}`}>
-                      <X className="w-3 h-3 text-white" />
+                    <button type="button" onClick={() => removeMedia(index)} aria-label={t.removeMedia} title={t.removeMedia} className="absolute top-1 right-1 flex h-7 w-7 items-center justify-center rounded-full bg-negative/95 text-white shadow transition hover:bg-negative" data-testid={`button-remove-media-${index}`}>
+                      <X className="w-3.5 h-3.5 text-white" />
                     </button>
                   </div>
                 ))}
