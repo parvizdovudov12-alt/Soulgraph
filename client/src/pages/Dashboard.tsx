@@ -825,7 +825,7 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
 
   return (
     <div className="min-h-screen w-full overflow-x-hidden bg-background text-foreground lg:h-screen lg:overflow-hidden">
-      <div className="flex min-h-screen flex-col lg:h-full lg:min-h-0">
+      <div className="flex min-h-screen flex-col lg:h-full lg:min-h-0" data-testid="dashboard-scroll">
       <header className={`${chartFocus ? "hidden" : "hidden lg:flex"} h-10 shrink-0 items-center border-b border-border px-3`}>
         <div className="flex h-full w-full items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
@@ -923,7 +923,7 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
           )}
         />
 
-        <div className={chartFocus ? "hidden" : "contents"}>
+        <div className={chartFocus ? "hidden" : "pb-28 lg:contents lg:pb-0"}>
         <ControlPanel
           leading={(
             <>

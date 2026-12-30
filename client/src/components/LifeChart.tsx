@@ -904,7 +904,7 @@ export default function LifeChart({
         <div
           ref={chartContainerRef}
           className="absolute inset-0"
-          style={{ touchAction: "none" }}
+          style={{ touchAction: "pan-y" }}
           data-testid="chart-container"
         />
         {presentation === "bybit" && !simplified ? (
