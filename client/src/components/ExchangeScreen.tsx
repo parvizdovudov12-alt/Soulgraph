@@ -363,6 +363,7 @@ export function ExchangeScreen({
       <div className={`lg:flex lg:min-h-0 lg:flex-1 lg:flex-col ${chartFocused ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "lg:overflow-hidden"}`} data-testid="exchange-scroll">
       {activeTab === "chart" && !showList ? (
         <>
+          <div className={isLite && chartFocused ? "hidden" : "contents"}>
           <div className="flex items-start justify-between gap-3 px-3 py-1.5 lg:hidden">
             <div>
               <div className={`font-mono text-[26px] font-semibold leading-none ${priceColor}`} data-testid="exchange-price">
@@ -398,9 +399,12 @@ export function ExchangeScreen({
             visibleStates={visibleStates}
             onToggleState={onToggleState}
           />
+          </div>
           <div className={chartFocused ? "flex min-h-[320px] flex-1 flex-col" : "flex h-[min(44dvh,440px)] min-h-[360px] shrink-0 flex-col lg:h-auto lg:min-h-0 lg:flex-1"}>
             <LifeChart
               presentation="bybit"
+              onFullscreen={onFullscreen}
+              chartFocused={chartFocused}
               data={data}
               news={news}
               weights={weights}
@@ -414,7 +418,7 @@ export function ExchangeScreen({
               isDeletingMultiple={isDeletingMultiple}
             />
           </div>
-          <div className="lg:hidden">{afterChart}</div>
+          <div className={isLite && chartFocused ? "hidden" : "lg:hidden"}>{afterChart}</div>
         </>
       ) : null}
 
