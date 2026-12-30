@@ -13,6 +13,7 @@ import { createGoalAnalysisHandler } from "./goalAnalysisHandler";
 import { createLifeAdvisorHandlers } from "./lifeAdvisorHandler";
 import { registerPasswordResetRoutes } from "./passwordReset";
 import { registerTelegramStarsPaymentRoutes, userHasActivePremium } from "./payments/telegramStars";
+import { registerSubscriptionModule } from "./modules/subscriptions";
 import { buildTwoFactorSetup, generateTwoFactorSecret, verifyTwoFactorCode } from "./twoFactor";
 
 // Temporary storage for nonces (in production, use Redis or database)
@@ -144,6 +145,7 @@ setInterval(() => {
 
 export async function registerRoutes(app: Express): Promise<Server> {
   registerTelegramStarsPaymentRoutes(app, storage);
+  await registerSubscriptionModule(app, storage);
 
   // Auth: Register with email/password
   app.post("/api/auth/register", async (req, res) => {

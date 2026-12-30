@@ -19,6 +19,7 @@ import {
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 import pg from "pg";
+import { ensureSubscriptionSchema } from "./modules/subscriptions/schema";
 
 const { Client } = pg;
 
@@ -936,6 +937,7 @@ export class PostgresStorage implements IStorage {
       await client.query(`CREATE INDEX IF NOT EXISTS idx_subscriptions_user_id ON subscriptions (user_id)`);
       await client.query(`CREATE INDEX IF NOT EXISTS idx_subscriptions_status_expires_at ON subscriptions (status, expires_at)`);
       await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_subscriptions_telegram_charge ON subscriptions (telegram_payment_charge_id) WHERE telegram_payment_charge_id IS NOT NULL`);
+      await ensureSubscriptionSchema(client);
       await client.query(`
         CREATE TABLE IF NOT EXISTS portfolio_assets (
           id varchar PRIMARY KEY,
