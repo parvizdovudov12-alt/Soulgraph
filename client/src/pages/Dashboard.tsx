@@ -923,7 +923,7 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
           )}
         />
 
-        <div className={chartFocus ? "hidden" : "pb-28 lg:contents lg:pb-0"}>
+        <div className={chartFocus ? "hidden" : "pb-[calc(8rem+env(safe-area-inset-bottom))] lg:contents lg:pb-0"}>
         <ControlPanel
           leading={(
             <>

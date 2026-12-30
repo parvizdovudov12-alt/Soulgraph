@@ -848,6 +848,24 @@ export default function LifeChart({
           </div>
         </>
       ) : null}
+      {presentation === "bybit" && simplified ? (
+        <div className="flex shrink-0 items-center px-3 py-1 text-[12px] text-[#848e9c] lg:h-6 lg:px-2 lg:py-0" data-testid="chart-lite-timeframes">
+          <div className="flex min-w-0 gap-3 overflow-x-auto">
+            {TIMEFRAMES.map((option) => (
+              <button
+                key={option}
+                type="button"
+                className={`shrink-0 ${timeframe === option ? "font-semibold text-white" : ""}`}
+                onClick={() => onTimeframeChange?.(option)}
+                data-testid={`button-chart-timeframe-${timeframeTestId(option)}`}
+                title={timeframeButtonTitle(option, language)}
+              >
+                {timeframeButtonLabel(option, language)}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
       {presentation === "classic" && !simplified ? (
       <div className="flex shrink-0 flex-col gap-1 border-b border-white/10 bg-[#0b0e11] px-2 py-1.5 sm:flex-row sm:items-center sm:justify-between sm:px-3">
         <div className="min-w-0 overflow-x-auto">

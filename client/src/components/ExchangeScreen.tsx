@@ -269,34 +269,21 @@ export function ExchangeScreen({
         </div>
       </header>
 
-      <div className="flex items-start justify-between gap-2 px-3 pb-1 lg:hidden">
-        <button type="button" className="min-w-0 text-left" onClick={() => setTab("chart")}>
+      <div className="flex items-center justify-between gap-2 px-3 pb-1 lg:hidden" data-testid="exchange-mobile-title">
+        <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setTab("chart")}>
           <span className="flex items-center gap-1 text-[18px] font-semibold leading-none">
             <span className="truncate">{tokenName || copy.instrument}</span>
             <ChevronDown className="h-4 w-4 shrink-0 text-[#848e9c]" />
           </span>
-          <span className="mt-0.5 block text-[11px] text-[#848e9c]">{copy.instrument}</span>
+          <span className="mt-0.5 block truncate text-[11px] text-[#848e9c]">{copy.instrument}</span>
         </button>
         <div className="flex shrink-0 items-center gap-1.5">
           <div className="rounded-md bg-[#13281f] px-2 py-1 text-center leading-tight whitespace-nowrap">
             <div className="text-[10px] font-semibold text-[#20b26c]">{copy.badge}</div>
             <div className="font-mono text-[11px] text-[#20b26c]" data-testid="exchange-badge">{pulse.streak}</div>
           </div>
-          {isLite ? null : (
-          <div className="flex rounded-full bg-[#1e2329] p-0.5">
-            <button type="button" className={`flex h-10 min-w-10 items-center justify-center rounded-full px-2.5 text-[13px] ${!listMode ? "bg-[#2b3139] text-white" : "text-[#848e9c]"}`} onClick={() => { setListMode(false); setTab("chart"); }} data-testid="button-exchange-candles">
-              ▯
-            </button>
-            <button type="button" className={`flex h-10 min-w-10 items-center justify-center rounded-full px-2.5 text-[13px] ${listMode ? "bg-[#2b3139] text-white" : "text-[#848e9c]"}`} onClick={() => { setListMode(true); setTab("feed"); }} data-testid="button-exchange-list">
-              ≡
-            </button>
-          </div>
-          )}
+          <UiModeSwitch touch />
         </div>
-      </div>
-
-      <div className="flex shrink-0 items-center justify-end px-3 pb-1 lg:hidden">
-        <UiModeSwitch touch />
       </div>
 
       <div className="hidden h-9 shrink-0 items-center gap-3 overflow-x-auto border-b border-white/10 px-3 lg:flex">
@@ -340,7 +327,7 @@ export function ExchangeScreen({
         </div>
       </div>
 
-      <div className="flex shrink-0 items-end gap-2.5 overflow-x-auto border-b border-white/10 px-3 text-[13px] lg:h-8 lg:items-center lg:gap-2 lg:overflow-x-auto lg:text-[12px]">
+      <div className="flex shrink-0 items-end gap-2.5 overflow-x-auto border-b border-white/10 px-3 text-[13px] max-[359px]:gap-1 max-[359px]:px-2 lg:h-8 lg:items-center lg:gap-2 lg:overflow-x-auto lg:text-[12px]">
         {tabs.map((item) => (
           <button
             key={item.id}
@@ -353,6 +340,16 @@ export function ExchangeScreen({
             {activeTab === item.id ? <span className="absolute inset-x-0 -bottom-px h-0.5 bg-[#f7a600] lg:bottom-0" /> : null}
           </button>
         ))}
+        {isLite ? null : (
+        <div className="ml-auto flex shrink-0 self-center rounded-full bg-[#1e2329] p-0.5 lg:hidden">
+          <button type="button" className={`flex h-10 min-w-10 items-center justify-center rounded-full px-2.5 text-[13px] ${!listMode ? "bg-[#2b3139] text-white" : "text-[#848e9c]"}`} onClick={() => { setListMode(false); setTab("chart"); }} data-testid="button-exchange-candles">
+            ▯
+          </button>
+          <button type="button" className={`flex h-10 min-w-10 items-center justify-center rounded-full px-2.5 text-[13px] ${listMode ? "bg-[#2b3139] text-white" : "text-[#848e9c]"}`} onClick={() => { setListMode(true); setTab("feed"); }} data-testid="button-exchange-list">
+            ≡
+          </button>
+        </div>
+        )}
         <IndicatorsSection
           layout="inline"
           title={language === "ru" ? "Показатели" : "Indicators"}
@@ -363,7 +360,7 @@ export function ExchangeScreen({
         />
       </div>
 
-      <div className={`lg:flex lg:min-h-0 lg:flex-1 lg:flex-col ${chartFocused ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "pb-28 lg:overflow-hidden lg:pb-0"}`} data-testid="exchange-scroll">
+      <div className={`lg:flex lg:min-h-0 lg:flex-1 lg:flex-col ${chartFocused ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "lg:overflow-hidden"}`} data-testid="exchange-scroll">
       {activeTab === "chart" && !showList ? (
         <>
           <div className="flex items-start justify-between gap-3 px-3 py-1.5 lg:hidden">
