@@ -23,7 +23,7 @@ interface ProfileSectionProps {
   isEditing: boolean;
   onEdit: () => void;
   onCancelEdit: () => void;
-  onProfileSave: (profile: { displayName: string; bio: string }) => void;
+  onProfileSave: (profile: { displayName: string; bio: string }) => Promise<boolean> | void;
   isSavingProfile: boolean;
   twoFactor: TwoFactorState;
   headerTrailing?: ReactNode;
@@ -114,9 +114,11 @@ export function ProfileSection({
               <div className="flex flex-wrap gap-1.5">
                 <button
                   type="button"
-                  onClick={() => {
-                    onProfileSave({ displayName: draftDisplayName.trim(), bio: draftBio.trim() });
-                    onCancelEdit();
+                  onClick={async () => {
+                    const result = await onProfileSave({ displayName: draftDisplayName.trim(), bio: draftBio.trim() });
+                    if (result !== false) {
+                      onCancelEdit();
+                    }
                   }}
                   disabled={isSavingProfile}
                   className="h-7 rounded-md bg-[#f0b90b] px-3 text-[12px] font-semibold text-black disabled:opacity-50"

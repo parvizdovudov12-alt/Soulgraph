@@ -23,9 +23,11 @@ function describeAdvisorError(error: Error, language: "ru" | "en") {
 
 function revealAdvisorPanel() {
   window.requestAnimationFrame(() => {
-    document.querySelector('[data-testid="ai-analysis-panel"]')?.scrollIntoView({
+    const el = document.querySelector('[data-testid="ai-analysis-panel"]');
+    if (!el) return;
+    el.scrollIntoView({
       behavior: "smooth",
-      block: "nearest",
+      block: "center",
     });
   });
 }

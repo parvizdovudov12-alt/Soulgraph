@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Wallet, LogOut } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
@@ -19,6 +19,7 @@ const copy = {
     walletErrorDescription: "Не удалось подключить кошелёк",
     loggedOut: "Вы вышли из системы",
     loggedOutDescription: "Кошелёк отключён",
+    logoutLabel: "Выход",
     connectWallet: "Подключить кошелёк",
     connecting: "Подключение...",
     twoFactorRequired: "Нужен код 2FA",
@@ -35,6 +36,7 @@ const copy = {
     walletErrorDescription: "Could not connect wallet",
     loggedOut: "Signed out",
     loggedOutDescription: "Wallet disconnected",
+    logoutLabel: "Sign out",
     connectWallet: "Connect wallet",
     connecting: "Connecting...",
     twoFactorRequired: "2FA code required",
@@ -120,11 +122,12 @@ export default function ConnectWallet({ compact = false, touch = false, hideIden
 
   const handleLogout = async () => {
     try {
-      if (window.solana) {
+      const hadWallet = Boolean(user?.walletAddress);
+      if (hadWallet && window.solana) {
         await window.solana.disconnect();
       }
       logout();
-      toast({ title: t.loggedOut, description: t.loggedOutDescription });
+      toast(hadWallet ? { title: t.loggedOut, description: t.loggedOutDescription } : { title: t.loggedOut });
     } catch (error) {
       console.error("Logout error:", error);
     }
@@ -148,8 +151,17 @@ export default function ConnectWallet({ compact = false, touch = false, hideIden
             </span>
           </div>
         )}
-        <Button size="sm" variant="ghost" className={touch ? "h-10 w-10 px-0" : compact ? "h-7 w-7 px-0" : undefined} onClick={handleLogout} data-testid="button-logout">
+        <Button
+          size="sm"
+          variant="ghost"
+          className={touch ? "h-10 w-10 px-0" : compact ? "h-7 w-7 px-0" : undefined}
+          onClick={handleLogout}
+          aria-label={t.logoutLabel}
+          title={t.logoutLabel}
+          data-testid="button-logout"
+        >
           <LogOut className="h-4 w-4" />
+          <span className="sr-only">{t.logoutLabel}</span>
         </Button>
       </div>
     );

@@ -1,4 +1,6 @@
-import { ChevronDown, Target } from "lucide-react";
+import { useState } from "react";
+import { ChevronDown, Sparkles, Target } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useLanguage } from "@/lib/i18n";
 import { usePremiumSubscription } from "@/lib/premium";
 import type { LifeAdvisorController } from "@/hooks/useLifeAdvisor";
@@ -47,8 +49,8 @@ export function usePremiumModel(isAuthenticated: boolean): PremiumModel {
     ? (ru ? "Войдите" : "Sign in")
     : isLoading
       ? "..."
-      : isPremium && expiresAt
-        ? (ru ? `до ${expiresAt}` : `until ${expiresAt}`)
+      : isPremium
+        ? (expiresAt ? (ru ? `до ${expiresAt}` : `until ${expiresAt}`) : (ru ? "Подключён" : "Active"))
         : price;
   const statusTitle = !isAuthenticated
     ? (ru ? "Войдите, чтобы открыть" : "Sign in to unlock")
@@ -65,8 +67,8 @@ export function usePremiumModel(isAuthenticated: boolean): PremiumModel {
     isUnlocking,
     hasError: Boolean(unlockError),
     errorText: ru
-      ? "Не удалось открыть оплату. Проверь настройки Telegram-бота."
-      : "Could not open payment. Check Telegram bot settings.",
+      ? "Не удалось открыть оплату, попробуйте позже."
+      : "Could not open payment. Please try again later.",
     status,
     statusTitle,
     unlockLabel: ru ? "Открыть Premium" : "Unlock Premium",
@@ -75,6 +77,10 @@ export function usePremiumModel(isAuthenticated: boolean): PremiumModel {
 }
 
 export function PremiumButton({ model }: { model: PremiumModel }) {
+  const { language } = useLanguage();
+  const ru = language === "ru";
+  const [infoOpen, setInfoOpen] = useState(false);
+
   if (!model.isAuthenticated) {
     return <div data-testid="premium-section" className="hidden" />;
   }
@@ -84,9 +90,9 @@ export function PremiumButton({ model }: { model: PremiumModel }) {
       <span
         className="inline-flex h-6 shrink-0 items-center rounded bg-[#f0b90b] px-2 text-[11px] font-semibold leading-none text-black"
         data-testid="premium-section"
-        title={model.statusTitle}
+        title={ru ? "Premium подключён" : "Premium active"}
       >
-        Premium
+        Premium ✓
       </span>
     );
   }
@@ -95,15 +101,56 @@ export function PremiumButton({ model }: { model: PremiumModel }) {
     <div data-testid="premium-section" className="shrink-0">
       <button
         type="button"
-        onClick={model.onUnlock}
-        disabled={model.isUnlocking || model.isLoading}
+        onClick={() => setInfoOpen(true)}
+        disabled={model.isLoading}
         className="inline-flex h-6 items-center rounded bg-[#f0b90b] px-2 text-[11px] font-semibold leading-none text-black transition hover:bg-[#f8d12f] disabled:opacity-60"
         data-testid="button-unlock-premium"
         aria-label={model.unlockLabel}
         title={model.unlockLabel}
       >
-        {model.isUnlocking ? "..." : "Premium"}
+        Premium
       </button>
+      <Dialog open={infoOpen} onOpenChange={setInfoOpen}>
+        <DialogContent className="max-w-sm w-[92vw] bg-[#0b0e11] border-white/10 text-white" data-testid="dialog-premium-info">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base font-semibold text-[#f0b90b]">
+              <Sparkles className="h-4 w-4" />
+              Soulgraph Premium
+            </DialogTitle>
+            <DialogDescription className="text-xs text-[#b8c0cc]">
+              {ru ? "Подписка на 30 дней — 500 Telegram Stars." : "30-day subscription — 500 Telegram Stars."}
+            </DialogDescription>
+          </DialogHeader>
+          <ul className="space-y-1.5 text-xs text-[#eaecef]">
+            <li>• {ru ? "Глубокий AI-разбор событий и привычек" : "Deep AI analysis of your events and habits"}</li>
+            <li>• {ru ? "Персональные советы по движению к цели" : "Personal guidance toward your goal"}</li>
+            <li>• {ru ? "Ответы AI-советника на ваши вопросы" : "Direct answers from the AI advisor"}</li>
+          </ul>
+          {model.hasError ? (
+            <p className="rounded-md border border-[#f6465d]/30 bg-[#f6465d]/10 px-2.5 py-2 text-xs text-[#ff8a96]" data-testid="premium-dialog-error">
+              {model.errorText}
+            </p>
+          ) : null}
+          <div className="flex justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setInfoOpen(false)}
+              className="h-8 rounded-md border border-white/10 px-3 text-xs text-[#eaecef]"
+            >
+              {ru ? "Закрыть" : "Close"}
+            </button>
+            <button
+              type="button"
+              onClick={model.onUnlock}
+              disabled={model.isUnlocking}
+              className="h-8 rounded-md bg-[#f0b90b] px-3 text-xs font-semibold text-black hover:bg-[#f8d12f] disabled:opacity-60"
+              data-testid="button-pay-premium-telegram"
+            >
+              {model.isUnlocking ? "..." : (ru ? "Оплатить в Telegram" : "Pay in Telegram")}
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -147,7 +194,7 @@ export function AiSubscriptionSection({
 
   return (
     <section className="border-t border-white/10" data-testid="ai-subscription-section">
-      <div data-testid="ai-analysis-panel">
+      <div data-testid="ai-analysis-panel" className="scroll-mb-40">
         <button
           type="button"
           onClick={() => setOpen((current) => !current)}
@@ -176,7 +223,7 @@ export function AiSubscriptionSection({
                   disabled={loading}
                   data-testid="button-run-ai-analysis"
                 >
-                  {loading ? t.aiLoading : t.aiAnalyze}
+                  {loading ? t.aiLoading : advisorResult ? (language === "ru" ? "Обновить анализ" : "Refresh analysis") : t.aiAnalyze}
                 </button>
               )}
 
@@ -197,7 +244,13 @@ export function AiSubscriptionSection({
 
               {!hasEvents ? (
                 <div className="space-y-2" data-testid="ai-no-events">
-                  <p className="text-[12px] leading-snug text-[#eaecef]">{t.aiNoEventsHint}</p>
+                  <p className="text-[12px] leading-snug text-[#eaecef]">
+                    {hasGoal
+                      ? t.aiNoEventsHint
+                      : (language === "ru"
+                        ? "Добавьте первое событие на график, чтобы AI смог его разобрать."
+                        : "Add your first event to the chart so AI can review it.")}
+                  </p>
                   <StarterSteps title={t.nextSteps} steps={starterSteps} />
                   <button
                     type="button"

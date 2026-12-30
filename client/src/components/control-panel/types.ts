@@ -83,7 +83,7 @@ export interface ControlPanelProps {
   onGoalComplete: () => void;
   isGoalCompleted: boolean;
   isSavingGoal: boolean;
-  onProfileSave: (profile: { displayName: string; bio: string }) => void;
+  onProfileSave: (profile: { displayName: string; bio: string }) => Promise<boolean> | void;
   isSavingProfile: boolean;
   goalAnalysis: GoalAnalysisResult | null;
   goalMomentum: GoalMomentum;
