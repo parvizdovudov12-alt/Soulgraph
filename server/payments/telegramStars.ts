@@ -292,7 +292,7 @@ export function registerTelegramStarsPaymentRoutes(app: Express, storage: IStora
       });
     } catch (error) {
       console.error("Telegram invoice error:", error);
-      res.status(500).json({ message: error instanceof Error ? error.message : "Failed to create invoice" });
+      res.status(500).json({ message: "Failed to create invoice" });
     }
   });
 
@@ -304,8 +304,13 @@ export function registerTelegramStarsPaymentRoutes(app: Express, storage: IStora
         return res.status(503).json({ message: "Telegram webhook is not configured" });
       }
 
-      if (webhookSecret && req.get("x-telegram-bot-api-secret-token") !== webhookSecret) {
-        return res.status(403).json({ message: "Invalid webhook secret" });
+      const providedSecret = req.get("x-telegram-bot-api-secret-token") || "";
+      if (webhookSecret) {
+        const left = Buffer.from(providedSecret);
+        const right = Buffer.from(webhookSecret);
+        if (left.length !== right.length || !timingSafeEqual(left, right)) {
+          return res.status(403).json({ message: "Invalid webhook secret" });
+        }
       }
 
       const update = req.body as TelegramUpdate;

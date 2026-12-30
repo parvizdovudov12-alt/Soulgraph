@@ -28,7 +28,7 @@ export function createDbClient() {
 
   return new pg.Client({
     connectionString,
-    ssl: sslDisabled ? undefined : { rejectUnauthorized: false },
+    ssl: sslDisabled ? undefined : { rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED !== "false" },
     connectionTimeoutMillis: 10_000,
   });
 }
