@@ -13,6 +13,7 @@ import { useToast } from "@/hooks/use-toast";
 import bs58 from "bs58";
 import { useLanguage } from "@/lib/i18n";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
+import AndroidDownloadCard from "@/components/AndroidDownloadCard";
 
 const r = decodeURIComponent;
 
@@ -627,6 +628,7 @@ export default function AuthPage() {
               </span>
             ))}
           </div>
+          <AndroidDownloadCard />
         </section>
 
       <Card className="w-full border-white/10 bg-[#171312]/88 shadow-[0_22px_70px_rgba(0,0,0,0.42)] backdrop-blur-xl">

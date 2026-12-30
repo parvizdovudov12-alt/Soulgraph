@@ -3,6 +3,7 @@ import { registerRoutes } from "./routes";
 import { storage, storageReady } from "./storage";
 import "./types";
 import { setupVite, serveStatic, log } from "./vite";
+import { registerAndroidAppRoutes } from "./androidApp";
 
 export interface SoulgraphAppOptions {
   includeFrontend?: boolean;
@@ -260,6 +261,7 @@ export async function createSoulgraphApp(options: SoulgraphAppOptions = {}) {
 
   await storageReady;
   const server = await registerRoutes(app);
+  registerAndroidAppRoutes(app);
 
   app.use("/api", (_req, res) => {
     res.status(404).json({ message: "API route not found" });
