@@ -21,7 +21,8 @@ const pendingTwoFactorSetup = new Map<string, { secret: string; expiresAt: numbe
 const pendingLoginChallenges = new Map<string, { userId: string; expiresAt: number }>();
 const authCookieName = "soulgraph_auth";
 const authCookieMaxAge = 1000 * 60 * 60 * 24 * 30;
-const dummyPasswordHashPromise = bcrypt.hash("soulgraph-login-timing", 10);
+const passwordHashCost = 12;
+const dummyPasswordHashPromise = bcrypt.hash("soulgraph-login-timing", passwordHashCost);
 
 async function rejectUnknownLogin(password: string, res: Response) {
   await bcrypt.compare(password, await dummyPasswordHashPromise);
@@ -140,7 +141,7 @@ setInterval(() => {
       pendingLoginChallenges.delete(token);
     }
   }
-}, 60 * 1000); // Run every minute
+}, 60 * 1000).unref(); // Run every minute
 
 export async function registerRoutes(app: Express): Promise<Server> {
   registerTelegramStarsPaymentRoutes(app, storage);
@@ -151,17 +152,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const validatedData = registerUserSchema.parse(req.body);
       
       // Check if user already exists
-      const existingUser = await storage.getUserByEmail(validatedData.email);
+      const existingUser = await storage.findUserByEmail(validatedData.email);
       if (existingUser) {
-        return res.status(400).json({ message: "User already exists" });
+        return res.status(400).json({ message: "Failed to register" });
       }
 
       // Hash password
-      const hashedPassword = await bcrypt.hash(validatedData.password, 10);
+      const hashedPassword = await bcrypt.hash(validatedData.password, passwordHashCost);
 
       // Create user
       const user = await storage.createUser({
-        email: validatedData.email,
+        email: validatedData.email.trim().toLowerCase(),
         password: hashedPassword,
         tokenName: validatedData.tokenName || "SOUL",
         walletAddress: null,
@@ -185,7 +186,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const validatedData = loginUserSchema.parse(req.body);
 
       // Find user by email
-      const user = await storage.getUserByEmail(validatedData.email);
+      const user = await storage.findUserByEmail(validatedData.email);
       if (!user || !user.password) {
         return rejectUnknownLogin(validatedData.password, res);
       }
@@ -194,6 +195,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const isValidPassword = await bcrypt.compare(validatedData.password, user.password);
       if (!isValidPassword) {
         return res.status(401).json({ message: "Invalid email or password" });
+      }
+
+      if (bcrypt.getRounds(user.password) < passwordHashCost) {
+        const upgradedHash = await bcrypt.hash(validatedData.password, passwordHashCost);
+        await storage.updateUserPasswordHash(user.id, upgradedHash);
       }
 
       if (user.twoFactorEnabled && user.twoFactorSecret) {
@@ -1009,7 +1015,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
         id: user.id,
         tokenName: user.tokenName,
         avatarUrl: user.avatarUrl,
-        profile: user.profile,
+        profile: user.profile
+          ? {
+              ...user.profile,
+              bio: user.profile.isPublic === false && !user.isFollowing ? null : user.profile.bio,
+              goal: user.profile.isPublic === false && !user.isFollowing ? null : user.profile.goal,
+            }
+          : user.profile,
         isFollowing: user.isFollowing,
       }));
 

@@ -19,6 +19,8 @@ import {
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 import pg from "pg";
+import { decryptSecret, encryptSecret } from "./secretBox";
+import { createSessionToken, hashSessionToken, sessionTokenLookupValues } from "./sessionToken";
 
 const { Client } = pg;
 
@@ -27,7 +29,9 @@ type DbClient = InstanceType<typeof Client>;
 const dbConfig = process.env.DATABASE_URL
   ? {
       connectionString: process.env.DATABASE_URL,
-      ssl: process.env.DB_SSL === "true" ? { rejectUnauthorized: false } : undefined,
+      ssl: process.env.DB_SSL === "false"
+        ? undefined
+        : { rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED !== "false" },
     }
   : null;
 
@@ -41,7 +45,7 @@ function mapUser(row: any): User {
     tokenName: row.token_name ?? null,
     avatarUrl: row.avatar_url ?? null,
     twoFactorEnabled: row.two_factor_enabled ?? false,
-    twoFactorSecret: row.two_factor_secret ?? null,
+    twoFactorSecret: decryptSecret(row.two_factor_secret ?? null),
     createdAt: row.created_at ? new Date(row.created_at) : null,
   };
 }
@@ -247,6 +251,7 @@ export interface IStorage {
   createPasswordResetToken(userId: string, tokenHash: string, expiresAt: Date): Promise<void>;
   findPasswordResetToken(tokenHash: string): Promise<PasswordResetRecord | undefined>;
   consumePasswordReset(tokenHash: string, passwordHash: string, now: Date): Promise<"ok" | "invalid">;
+  updateUserPasswordHash(userId: string, passwordHash: string): Promise<void>;
   createUser(user: InsertUser): Promise<User>;
   updateUserTokenName(userId: string, tokenName: string): Promise<User | undefined>;
   updateUserAvatar(userId: string, avatarUrl: string): Promise<User | undefined>;
@@ -308,53 +313,68 @@ export class MemStorage implements IStorage {
   private subscriptions = new Map<string, Subscription>();
   private passwordResetTokens = new Map<string, PasswordResetRecord>();
 
+  private revealUser(user: User | undefined): User | undefined {
+    if (!user) return undefined;
+    return { ...user, twoFactorSecret: decryptSecret(user.twoFactorSecret) };
+  }
+
   async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
+    return this.revealUser(this.users.get(id));
   }
 
   async getUserByEmail(email: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find((user) => user.email === email);
+    return this.revealUser(Array.from(this.users.values()).find((user) => user.email === email));
   }
 
   async findUserByEmail(email: string): Promise<User | undefined> {
     const normalized = email.trim().toLowerCase();
-    return Array.from(this.users.values()).find((user) => user.email?.trim().toLowerCase() === normalized);
+    return this.revealUser(Array.from(this.users.values()).find((user) => user.email?.trim().toLowerCase() === normalized));
   }
 
   async getUserByWalletAddress(walletAddress: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find((user) => user.walletAddress === walletAddress);
+    return this.revealUser(Array.from(this.users.values()).find((user) => user.walletAddress === walletAddress));
   }
 
   async getUserByTelegramId(telegramId: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find((user) => user.telegramId === telegramId);
+    return this.revealUser(Array.from(this.users.values()).find((user) => user.telegramId === telegramId));
   }
 
   async getUserBySessionToken(token: string): Promise<User | undefined> {
-    const session = this.authSessions.get(token);
+    const hashed = hashSessionToken(token);
+    const session = this.authSessions.get(hashed) ?? this.authSessions.get(token);
     if (!session || session.expiresAt.getTime() <= Date.now()) {
       if (session) {
-        this.authSessions.delete(token);
+        this.authSessions.delete(session.token);
       }
       return undefined;
     }
 
-    return this.users.get(session.userId);
+    if (session.token !== hashed) {
+      this.authSessions.delete(session.token);
+      session.token = hashed;
+      this.authSessions.set(hashed, session);
+    }
+
+    return this.revealUser(this.users.get(session.userId));
   }
 
   async createAuthSession(userId: string, expiresAt: Date): Promise<AuthSession> {
+    const token = createSessionToken();
     const session: AuthSession = {
       id: randomUUID(),
       userId,
-      token: randomUUID(),
+      token: hashSessionToken(token),
       expiresAt,
       createdAt: new Date(),
     };
     this.authSessions.set(session.token, session);
-    return session;
+    return { ...session, token };
   }
 
   async deleteAuthSession(token: string): Promise<void> {
-    this.authSessions.delete(token);
+    for (const value of sessionTokenLookupValues(token)) {
+      this.authSessions.delete(value);
+    }
   }
 
   async createPasswordResetToken(userId: string, tokenHash: string, expiresAt: Date): Promise<void> {
@@ -398,10 +418,17 @@ export class MemStorage implements IStorage {
     return "ok";
   }
 
+  async updateUserPasswordHash(userId: string, passwordHash: string): Promise<void> {
+    const user = this.users.get(userId);
+    if (user) {
+      this.users.set(userId, { ...user, password: passwordHash });
+    }
+  }
+
   async createUser(insertUser: InsertUser): Promise<User> {
     const user: User = {
       id: randomUUID(),
-      email: insertUser.email ?? null,
+      email: insertUser.email ? insertUser.email.trim().toLowerCase() : null,
       password: insertUser.password ?? null,
       walletAddress: insertUser.walletAddress ?? null,
       telegramId: insertUser.telegramId ?? null,
@@ -482,7 +509,7 @@ export class MemStorage implements IStorage {
     const updatedUser: User = {
       ...user,
       twoFactorEnabled: updates.enabled,
-      twoFactorSecret: updates.secret,
+      twoFactorSecret: encryptSecret(updates.secret),
     };
     this.users.set(userId, updatedUser);
     return updatedUser;
@@ -798,7 +825,7 @@ export class MemStorage implements IStorage {
   async searchUsers(query: string, currentUserId: string): Promise<(User & { profile?: UserProfile; isFollowing?: boolean })[]> {
     const results = Array.from(this.users.values()).filter(
       (user) => user.id !== currentUserId
-        && (((user.tokenName ?? "").toLowerCase().includes(query.toLowerCase())) || ((user.email ?? "").toLowerCase().includes(query.toLowerCase())))
+        && (user.tokenName ?? "").toLowerCase().includes(query.toLowerCase())
     );
 
     return Promise.all(results.map(async (user) => ({
@@ -870,7 +897,12 @@ export class MemStorage implements IStorage {
     const isFollowing = await this.isFollowing(viewerId, userId);
     const canView = profile?.isPublic !== false || isFollowing || userId === viewerId;
     if (!canView) {
-      return { user, profile, stateData: [], isFollowing };
+      return {
+        user,
+        profile: profile ? { ...profile, bio: null, goal: null } : profile,
+        stateData: [],
+        isFollowing,
+      };
     }
 
     const data = await this.getUserStateData(userId);
@@ -1037,9 +1069,10 @@ export class PostgresStorage implements IStorage {
 
   async getUserBySessionToken(token: string): Promise<User | undefined> {
     return withClient(async (client) => {
+      const hashed = hashSessionToken(token);
       const sessionResult = await client.query(
-        "select * from auth_sessions where token = $1 limit 1",
-        [token]
+        "select * from auth_sessions where token = $1 or token = $2 limit 1",
+        [hashed, token],
       );
 
       const sessionRow = sessionResult.rows[0];
@@ -1048,8 +1081,12 @@ export class PostgresStorage implements IStorage {
       }
 
       if (new Date(sessionRow.expires_at).getTime() <= Date.now()) {
-        await client.query("delete from auth_sessions where token = $1", [token]);
+        await client.query("delete from auth_sessions where token = $1 or token = $2", [hashed, token]);
         return undefined;
+      }
+
+      if (sessionRow.token !== hashed) {
+        await client.query("update auth_sessions set token = $2 where id = $1", [sessionRow.id, hashed]);
       }
 
       const userResult = await client.query("select * from users where id = $1 limit 1", [sessionRow.user_id]);
@@ -1059,19 +1096,21 @@ export class PostgresStorage implements IStorage {
 
   async createAuthSession(userId: string, expiresAt: Date): Promise<AuthSession> {
     return withClient(async (client) => {
+      const token = createSessionToken();
       const result = await client.query(
         `insert into auth_sessions (id, user_id, token, expires_at)
          values ($1, $2, $3, $4)
          returning *`,
-        [randomUUID(), userId, randomUUID(), expiresAt]
+        [randomUUID(), userId, hashSessionToken(token), expiresAt]
       );
-      return mapAuthSession(result.rows[0]);
+      return { ...mapAuthSession(result.rows[0]), token };
     });
   }
 
   async deleteAuthSession(token: string): Promise<void> {
     await withClient(async (client) => {
-      await client.query("delete from auth_sessions where token = $1", [token]);
+      const [hashed, raw] = sessionTokenLookupValues(token);
+      await client.query("delete from auth_sessions where token = $1 or token = $2", [hashed, raw ?? hashed]);
     });
   }
 
@@ -1147,6 +1186,12 @@ export class PostgresStorage implements IStorage {
     });
   }
 
+  async updateUserPasswordHash(userId: string, passwordHash: string): Promise<void> {
+    await withClient(async (client) => {
+      await client.query("update users set password = $2 where id = $1", [userId, passwordHash]);
+    });
+  }
+
   async createUser(insertUser: InsertUser): Promise<User> {
     return withClient(async (client) => {
       const result = await client.query(
@@ -1155,7 +1200,7 @@ export class PostgresStorage implements IStorage {
          returning *`,
         [
           randomUUID(),
-          insertUser.email ?? null,
+          insertUser.email ? insertUser.email.trim().toLowerCase() : null,
           insertUser.password ?? null,
           insertUser.walletAddress ?? null,
           insertUser.telegramId ?? null,
@@ -1286,7 +1331,7 @@ export class PostgresStorage implements IStorage {
     return withClient(async (client) => {
       const result = await client.query(
         "update users set two_factor_enabled = $2, two_factor_secret = $3 where id = $1 returning *",
-        [userId, updates.enabled, updates.secret]
+        [userId, updates.enabled, encryptSecret(updates.secret)]
       );
       return result.rows[0] ? mapUser(result.rows[0]) : undefined;
     });
@@ -1821,7 +1866,7 @@ export class PostgresStorage implements IStorage {
   }
 
   async searchUsers(query: string, currentUserId: string): Promise<(User & { profile?: UserProfile; isFollowing?: boolean })[]> {
-    const pattern = `%${query}%`;
+    const pattern = `%${query.replace(/[\\%_]/g, "\\$&")}%`;
     return withClient(async (client) => {
       const result = await client.query(
         `select u.*,
@@ -1843,7 +1888,7 @@ export class PostgresStorage implements IStorage {
          from users u
          left join user_profiles up on up.user_id = u.id
          where u.id <> $1
-           and (coalesce(u.token_name, '') ilike $2 or coalesce(u.email, '') ilike $2)
+           and coalesce(u.token_name, '') ilike $2 escape '\\'
          order by u.created_at desc
          limit 20`,
         [currentUserId, pattern]
@@ -2005,7 +2050,12 @@ export class PostgresStorage implements IStorage {
     const isFollowing = await this.isFollowing(viewerId, userId);
     const canView = profile?.isPublic !== false || isFollowing || userId === viewerId;
     if (!canView) {
-      return { user, profile, stateData: [], isFollowing };
+      return {
+        user,
+        profile: profile ? { ...profile, bio: null, goal: null } : profile,
+        stateData: [],
+        isFollowing,
+      };
     }
 
     const stateData = await this.getUserStateData(userId);

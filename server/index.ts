@@ -13,10 +13,11 @@ process.on("unhandledRejection", (reason) => {
 (async () => {
   const { server } = await createSoulgraphApp({ includeFrontend: true });
   const port = parseInt(process.env.PORT || "5000", 10);
+  const host = process.env.HOST?.trim() || "127.0.0.1";
   const isProduction = process.env.NODE_ENV === "production";
 
-  server.listen({ port, host: "0.0.0.0" }, () => {
-    log(`Server started in ${isProduction ? "production" : "development"} mode on port ${port}`);
+  server.listen({ port, host }, () => {
+    log(`Server started in ${isProduction ? "production" : "development"} mode on ${host}:${port}`);
     if (isProduction) {
       log("Static files: serving from dist/public");
     }
@@ -27,7 +28,7 @@ process.on("unhandledRejection", (reason) => {
       throw error;
     }
 
-    const bind = `Port ${port}`;
+    const bind = `${host}:${port}`;
 
     switch (error.code) {
       case "EACCES":

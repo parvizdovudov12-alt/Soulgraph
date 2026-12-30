@@ -8,7 +8,7 @@ import { createMailer, type PasswordResetMailer } from "./mailer";
 export const PASSWORD_RESET_TTL_MS = 45 * 60 * 1000;
 export const PASSWORD_RESET_REQUEST_MESSAGE =
   "Ссылка для сброса пароля отправлена на вашу почту. Проверьте входящие и папку «Спам».";
-export const PASSWORD_RESET_EMAIL_NOT_FOUND_MESSAGE = "Аккаунт с таким email не найден";
+export const PASSWORD_RESET_EMAIL_NOT_FOUND_MESSAGE = PASSWORD_RESET_REQUEST_MESSAGE;
 export const PASSWORD_RESET_EMAIL_NOT_FOUND_CODE = "EMAIL_NOT_FOUND";
 export const PASSWORD_RESET_RATE_LIMIT_MESSAGE = "Слишком много запросов. Попробуйте позже.";
 export const PASSWORD_RESET_INVALID_MESSAGE = "Ссылка недействительна или устарела. Запросите сброс пароля ещё раз.";
@@ -114,10 +114,7 @@ export async function requestPasswordReset(deps: PasswordResetDeps, req: Request
   try {
     const user = await deps.storage.findUserByEmail(email);
     if (!user?.email) {
-      res.status(404).json({
-        message: PASSWORD_RESET_EMAIL_NOT_FOUND_MESSAGE,
-        code: PASSWORD_RESET_EMAIL_NOT_FOUND_CODE,
-      });
+      res.json({ message: PASSWORD_RESET_REQUEST_MESSAGE });
       return;
     }
 
@@ -152,6 +149,12 @@ export async function requestPasswordReset(deps: PasswordResetDeps, req: Request
 }
 
 export async function confirmPasswordReset(deps: PasswordResetDeps, req: Request, res: Response) {
+  const now = deps.now();
+  if (!deps.ipLimit.take(`reset:${clientIp(req)}`, now)) {
+    res.status(429).json({ message: PASSWORD_RESET_RATE_LIMIT_MESSAGE });
+    return;
+  }
+
   const parsed = resetPasswordSchema.safeParse(req.body);
   if (!parsed.success) {
     const passwordIssue = parsed.error.issues.some((issue) => issue.path[0] === "password");
@@ -164,7 +167,7 @@ export async function confirmPasswordReset(deps: PasswordResetDeps, req: Request
   }
 
   const tokenHash = hashPasswordResetToken(parsed.data.token);
-  const passwordHash = await bcrypt.hash(parsed.data.password, 10);
+  const passwordHash = await bcrypt.hash(parsed.data.password, 12);
   const outcome = await deps.storage.consumePasswordReset(tokenHash, passwordHash, new Date(deps.now()));
   if (outcome !== "ok") {
     res.status(400).json({ message: PASSWORD_RESET_INVALID_MESSAGE });

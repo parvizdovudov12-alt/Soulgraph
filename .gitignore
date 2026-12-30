@@ -17,3 +17,10 @@ tmp-*.mjs
 /event.json
 /profile.json
 /register.json
+bootstrap-local.mjs
+*.pem
+*.key
+id_rsa
+id_rsa.pub
+*.p12
+secrets/
