@@ -16,7 +16,7 @@ import {
   type Time,
   type UTCTimestamp,
 } from "lightweight-charts";
-import { Expand, Minus, Plus } from "lucide-react";
+import { Expand, Minus, Plus, Shrink } from "lucide-react";
 import NewsPopup from "./NewsPopup";
 import { formatPeriodLabel, type Timeframe } from "@/lib/dateUtils";
 import { useLanguage } from "@/lib/i18n";
@@ -85,6 +85,8 @@ interface LifeChartProps {
   };
   presentation?: "classic" | "bybit";
   children?: ReactNode;
+  onFullscreen?: () => void;
+  chartFocused?: boolean;
 }
 
 type ChartView = "candles" | "line" | "area";
@@ -219,6 +221,8 @@ export default function LifeChart({
   goalHighlights,
   presentation = "classic",
   children,
+  onFullscreen,
+  chartFocused = false,
 }: LifeChartProps) {
   const { language } = useLanguage();
   const { isLite } = useUiMode();
@@ -849,8 +853,8 @@ export default function LifeChart({
         </>
       ) : null}
       {presentation === "bybit" && simplified ? (
-        <div className="flex shrink-0 items-center px-3 py-1 text-[12px] text-[#848e9c] lg:h-6 lg:px-2 lg:py-0" data-testid="chart-lite-timeframes">
-          <div className="flex min-w-0 gap-3 overflow-x-auto">
+        <div className="flex shrink-0 items-center gap-2 px-3 py-1 text-[12px] text-[#848e9c] max-[359px]:gap-1 max-[359px]:px-2 lg:h-6 lg:px-2 lg:py-0" data-testid="chart-lite-timeframes">
+          <div className="flex min-w-0 gap-3 overflow-x-auto max-[359px]:gap-2">
             {TIMEFRAMES.map((option) => (
               <button
                 key={option}
@@ -863,6 +867,23 @@ export default function LifeChart({
                 {timeframeButtonLabel(option, language)}
               </button>
             ))}
+          </div>
+          <div className="ml-auto flex shrink-0 items-center gap-1 max-[359px]:gap-0">
+            <button type="button" className="flex h-7 w-7 items-center justify-center text-[#848e9c] lg:h-6 lg:w-6" onClick={() => zoomChart("out")} data-testid="button-chart-zoom-out" title={copy.zoomOut} aria-label={copy.zoomOut}><Minus className="h-3.5 w-3.5" /></button>
+            <button type="button" className="flex h-7 w-7 items-center justify-center text-[#848e9c] lg:h-6 lg:w-6" onClick={() => zoomChart("in")} data-testid="button-chart-zoom-in" title={copy.zoomIn} aria-label={copy.zoomIn}><Plus className="h-3.5 w-3.5" /></button>
+            {onFullscreen ? (
+              <button
+                type="button"
+                className="flex h-7 w-7 items-center justify-center text-[#848e9c] lg:h-6 lg:w-6"
+                onClick={onFullscreen}
+                data-testid="button-chart-fullscreen"
+                title={chartFocused ? (language === "ru" ? "Свернуть график" : "Exit full chart") : (language === "ru" ? "Показать график полностью" : "Show full chart")}
+                aria-label={chartFocused ? (language === "ru" ? "Свернуть график" : "Exit full chart") : (language === "ru" ? "Показать график полностью" : "Show full chart")}
+                aria-pressed={chartFocused}
+              >
+                {chartFocused ? <Shrink className="h-3.5 w-3.5" /> : <Expand className="h-3.5 w-3.5" />}
+              </button>
+            ) : null}
           </div>
         </div>
       ) : null}
