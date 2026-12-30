@@ -275,7 +275,8 @@ export default function LifeChart({
     });
   }, [data, news, timeframe, weights.financial, weights.mental, weights.moral, weights.physical]);
 
-  const displayView: ChartView = simplified || built.emptyReason === "no-events" ? "line" : view;
+  const displayView: ChartView = built.emptyReason === "no-events" ? "line" : simplified ? "candles" : view;
+  const priceScaleMargins = simplified ? { top: 0.08, bottom: 0.08 } : { top: 0.08, bottom: 0.26 };
   const activeCandle = useMemo(() => {
     if (hoverTime !== null) {
       return built.candles.find((candle) => candle.time === hoverTime) ?? null;
@@ -441,7 +442,7 @@ export default function LifeChart({
       },
       rightPriceScale: {
         borderColor: "rgba(255,255,255,0.08)",
-        scaleMargins: { top: 0.08, bottom: 0.26 },
+        scaleMargins: priceScaleMargins,
       },
       localization: {
         locale: language === "ru" ? "ru-RU" : "en-US",
@@ -505,7 +506,7 @@ export default function LifeChart({
     }
 
     mainSeriesRef.current.priceScale().applyOptions({
-      scaleMargins: { top: 0.08, bottom: 0.26 },
+      scaleMargins: priceScaleMargins,
     });
     volumeSeriesRef.current = chart.addSeries(HistogramSeries, {
       priceFormat: { type: "volume" },
@@ -593,7 +594,7 @@ export default function LifeChart({
       volumeSeriesRef.current = null;
       studySeriesRef.current = {};
     };
-  }, [displayView, language, timeframe]);
+  }, [displayView, language, simplified, timeframe]);
 
   useEffect(() => {
     const chart = chartRef.current;
