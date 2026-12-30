@@ -63,7 +63,7 @@ export function IndicatorsSection({ title, items, values, visibleStates, onToggl
               key={item.key}
               type="button"
               onClick={() => onToggleState(item.key)}
-              className="min-w-0 rounded-md bg-[#1e2329] px-1.5 py-1 text-left transition"
+              className="min-h-10 min-w-0 rounded-md bg-[#1e2329] px-1.5 py-1 text-left transition"
               style={active ? { boxShadow: `inset 0 -2px 0 ${item.color}` } : undefined}
               data-testid={`indicator-${item.key}`}
               aria-pressed={active}

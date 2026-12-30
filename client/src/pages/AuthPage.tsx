@@ -603,7 +603,7 @@ export default function AuthPage() {
   return (
     <div className="relative min-h-dvh overflow-y-auto bg-[#090c0f] px-4 py-[max(1rem,env(safe-area-inset-top))] text-white">
       <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(115deg,rgba(54,201,139,0.12),transparent_34%),linear-gradient(180deg,rgba(255,255,255,0.04),transparent_28%),linear-gradient(90deg,rgba(255,255,255,0.035)_1px,transparent_1px),linear-gradient(180deg,rgba(255,255,255,0.03)_1px,transparent_1px)] bg-[length:auto,auto,64px_64px,64px_64px]" />
-      <div className="absolute right-4 top-4 z-20">
+      <div className="absolute right-4 top-[max(1rem,env(safe-area-inset-top))] z-20">
         <LanguageSwitcher />
       </div>
       <div className="relative z-10 mx-auto grid min-h-[calc(100dvh-2rem)] w-full max-w-6xl items-center gap-8 py-10 lg:grid-cols-[minmax(0,1fr)_27rem] lg:py-0">

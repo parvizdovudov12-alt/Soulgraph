@@ -54,7 +54,7 @@ declare global {
   }
 }
 
-export default function ConnectWallet({ compact = false }: { compact?: boolean }) {
+export default function ConnectWallet({ compact = false, touch = false, hideIdentity = false }: { compact?: boolean; touch?: boolean; hideIdentity?: boolean }) {
   const { user, isAuthenticated, logout } = useAuth();
   const { toast } = useToast();
   const { language } = useLanguage();
@@ -139,14 +139,16 @@ export default function ConnectWallet({ compact = false }: { compact?: boolean }
     }
 
     return (
-      <div className={`flex items-center ${compact ? "gap-1" : "gap-2"}`}>
-        <div className={`flex items-center rounded-lg border border-border bg-card ${compact ? "gap-1 px-2 py-0.5" : "gap-2 px-3 py-1.5"}`}>
-          <Wallet className={compact ? "h-3.5 w-3.5 text-primary" : "h-4 w-4 text-primary"} />
-          <span className={`font-mono text-foreground ${compact ? "max-w-[9rem] truncate text-xs" : "text-sm"}`} data-testid="text-user-display">
-            {displayText}
-          </span>
-        </div>
-        <Button size="sm" variant="ghost" className={compact ? "h-7 w-7 px-0" : undefined} onClick={handleLogout} data-testid="button-logout">
+      <div className={`flex items-center ${compact || touch ? "gap-0.5" : "gap-2"}`}>
+        {hideIdentity ? null : (
+          <div className={`flex items-center rounded-lg border border-border bg-card ${compact ? "gap-1 px-2 py-0.5" : "gap-2 px-3 py-1.5"}`}>
+            <Wallet className={compact ? "h-3.5 w-3.5 text-primary" : "h-4 w-4 text-primary"} />
+            <span className={`font-mono text-foreground ${compact ? "max-w-[9rem] truncate text-xs" : "text-sm"}`} data-testid="text-user-display">
+              {displayText}
+            </span>
+          </div>
+        )}
+        <Button size="sm" variant="ghost" className={touch ? "h-10 w-10 px-0" : compact ? "h-7 w-7 px-0" : undefined} onClick={handleLogout} data-testid="button-logout">
           <LogOut className="h-4 w-4" />
         </Button>
       </div>
@@ -155,14 +157,14 @@ export default function ConnectWallet({ compact = false }: { compact?: boolean }
 
   return (
     <Button
-      size={compact ? "sm" : "default"}
-      className={compact ? "h-7 px-2 text-xs" : undefined}
+      size={compact || touch ? "sm" : "default"}
+      className={touch ? "h-10 px-2 text-xs" : compact ? "h-7 px-2 text-xs" : undefined}
       onClick={connectWallet}
       disabled={isConnecting}
       data-testid="button-connect-wallet"
     >
-      <Wallet className={compact ? "h-3.5 w-3.5" : "mr-2 h-4 w-4"} />
-      {isConnecting ? (compact ? "..." : t.connecting) : compact ? (language === "ru" ? "Кошелёк" : "Wallet") : t.connectWallet}
+      <Wallet className={compact || touch ? "h-3.5 w-3.5" : "mr-2 h-4 w-4"} />
+      {isConnecting ? (compact || touch ? "..." : t.connecting) : compact || touch ? (language === "ru" ? "Кошелёк" : "Wallet") : t.connectWallet}
     </Button>
   );
 }
