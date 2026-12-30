@@ -21,6 +21,7 @@ import HumanStateModel from "@/components/HumanStateModel";
 import { PortfolioSection } from "@/components/control-panel/PortfolioSection";
 import { analyzeGoalProgress } from "@/lib/goalCoach";
 import { useLanguage } from "@/lib/i18n";
+import { useUiMode } from "@/lib/uiMode";
 import { calculateLevelProgress } from "@/lib/levelSystem";
 import { useLifeAdvisor } from "@/hooks/useLifeAdvisor";
 import { getLocalDayKey, getPreviousLocalDayKey, mergeDashboardEvents, normalizeTaskImpact, readLocalDashboardState, updateLocalDashboardState, type DailyTask, type TaskImpact } from "@/lib/localDashboardState";
@@ -31,6 +32,7 @@ interface DashboardProps {
 export default function Dashboard({ onOpenFriends }: DashboardProps) {
   const { user, isAuthenticated } = useAuth();
   const { language } = useLanguage();
+  const { isLite } = useUiMode();
   const { toast } = useToast();
   const [localState, setLocalState] = useState(() => readLocalDashboardState());
   const [tokenName, setTokenName] = useState(user?.tokenName || "SOUL");
@@ -102,6 +104,12 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
       setTokenName(user.tokenName);
     }
   }, [user?.tokenName]);
+
+  useEffect(() => {
+    if (isLite) {
+      setTimeframe("1D");
+    }
+  }, [isLite]);
 
   const [stateData, setStateData] = useState<StateData[]>(() => {
     const now = Math.floor(Date.now() / 1000);

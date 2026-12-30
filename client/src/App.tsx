@@ -10,6 +10,7 @@ import Friends from "@/pages/Friends";
 import ViewUser from "@/pages/ViewUser";
 import { useAuth } from "@/hooks/useAuth";
 import { LanguageProvider, useLanguage } from "@/lib/i18n";
+import { UiModeProvider } from "@/lib/uiMode";
 
 type AppView = "dashboard" | "friends" | { type: "viewUser"; userId: string };
 
@@ -63,10 +64,12 @@ function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <LanguageProvider>
-        <TooltipProvider>
-          <Toaster />
-          <AppContent />
-        </TooltipProvider>
+        <UiModeProvider>
+          <TooltipProvider>
+            <Toaster />
+            <AppContent />
+          </TooltipProvider>
+        </UiModeProvider>
       </LanguageProvider>
     </QueryClientProvider>
   );
