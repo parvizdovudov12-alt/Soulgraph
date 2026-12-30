@@ -255,8 +255,8 @@ export function ExchangeScreen({
   const showList = !isLite && listMode;
 
   return (
-    <section className="flex h-[100dvh] min-h-0 flex-col bg-black text-white lg:h-full" data-testid="exchange-screen" data-ui-mode={isLite ? "lite" : "pro"}>
-      <header className="flex min-h-11 shrink-0 items-center gap-0.5 px-[max(0.25rem,env(safe-area-inset-left))] pt-[env(safe-area-inset-top)] pr-[max(0.25rem,env(safe-area-inset-right))] lg:hidden">
+    <section className={`flex min-h-0 flex-col bg-black text-white lg:h-full ${chartFocused ? "h-[100dvh]" : "min-h-[100dvh] lg:min-h-0"}`} data-testid="exchange-screen" data-ui-mode={isLite ? "lite" : "pro"}>
+      <header className="sticky top-0 z-30 flex min-h-11 shrink-0 items-center gap-0.5 bg-black px-[max(0.25rem,env(safe-area-inset-left))] pt-[env(safe-area-inset-top)] pr-[max(0.25rem,env(safe-area-inset-right))] lg:static lg:hidden">
         <button type="button" className="flex h-10 w-10 shrink-0 items-center justify-center text-white" onClick={() => setTab("chart")} aria-label={copy.chart} data-testid="button-exchange-back">
           <ChevronLeft className="h-5 w-5" />
         </button>
@@ -363,7 +363,7 @@ export function ExchangeScreen({
         />
       </div>
 
-      <div className={`min-h-0 flex-1 lg:flex lg:flex-col ${chartFocused ? "flex flex-col overflow-hidden" : activeTab === "chart" && !showList ? "overflow-y-auto lg:overflow-hidden" : "overflow-y-auto"}`}>
+      <div className={`lg:flex lg:min-h-0 lg:flex-1 lg:flex-col ${chartFocused ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "pb-28 lg:overflow-hidden lg:pb-0"}`} data-testid="exchange-scroll">
       {activeTab === "chart" && !showList ? (
         <>
           <div className="flex items-start justify-between gap-3 px-3 py-1.5 lg:hidden">
@@ -417,7 +417,7 @@ export function ExchangeScreen({
               isDeletingMultiple={isDeletingMultiple}
             />
           </div>
-          {isLite ? null : <div className="lg:hidden">{afterChart}</div>}
+          <div className="lg:hidden">{afterChart}</div>
         </>
       ) : null}
 
@@ -466,7 +466,7 @@ export function ExchangeScreen({
       </div>
 
       <ExchangeActionDock
-        className={chartFocused ? "shrink-0" : "shrink-0 lg:hidden"}
+        className={chartFocused ? "shrink-0 bg-black" : "fixed inset-x-0 bottom-0 z-30 bg-black lg:hidden"}
         onQuickLog={onQuickLog}
         quickDisabled={quickDisabled}
         onPositive={onPositive}
