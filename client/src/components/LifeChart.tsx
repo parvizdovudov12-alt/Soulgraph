@@ -206,6 +206,21 @@ function showCandlesProportionally(chart: IChartApi, _count: number, _width: num
   }
 }
 
+function fitEntireChart(chart: IChartApi, count: number) {
+  if (count === 0) return;
+  const timeScale = chart.timeScale();
+  const width = Math.max(1, timeScale.width());
+  timeScale.applyOptions({
+    minBarSpacing: Math.min(BAR_MIN, width / (count + Math.max(2, count * 0.06))),
+    maxBarSpacing: width,
+    rightOffset: 0,
+  });
+  timeScale.fitContent();
+  // Keep the full width of the first and last candles inside the chart.
+  const padding = Math.max(0.5, count * 0.03);
+  timeScale.setVisibleLogicalRange({ from: -padding, to: count - 1 + padding });
+}
+
 export default function LifeChart({
   data,
   visibleStates,
@@ -251,6 +266,15 @@ export default function LifeChart({
   const newsByIdRef = useRef(new Map<string, NewsEvent>());
   const updateRingsRef = useRef<() => void>(() => {});
   const preserveRangeRef = useRef(false);
+  const previousFocusRef = useRef(false);
+  const normalViewRef = useRef<{
+    chart: IChartApi;
+    timeframe: Timeframe;
+    range: { from: number; to: number } | null;
+    minBarSpacing: number;
+    maxBarSpacing: number;
+    rightOffset: number;
+  } | null>(null);
 
   const towardIds = useMemo(() => new Set(goalHighlights?.towardIds ?? []), [goalHighlights]);
   const awayIds = useMemo(() => new Set(goalHighlights?.awayIds ?? []), [goalHighlights]);
@@ -709,7 +733,13 @@ export default function LifeChart({
     }
 
     const chartWidth = chartContainerRef.current?.clientWidth ?? 360;
-    if (built.emptyReason === "no-events") {
+    if (chartFocused) {
+      if (built.emptyReason === "no-events") {
+        mainSeries.priceScale().applyOptions({ autoScale: false });
+        mainSeries.priceScale().setVisibleRange({ from: -20, to: 20 });
+      }
+      fitEntireChart(chart, candles.length);
+    } else if (built.emptyReason === "no-events") {
       mainSeries.priceScale().applyOptions({ autoScale: false });
       mainSeries.priceScale().setVisibleRange({ from: -20, to: 20 });
       showCandlesProportionally(chart, candles.length, chartWidth, timeframe);
@@ -726,6 +756,76 @@ export default function LifeChart({
     preserveRangeRef.current = true;
     requestAnimationFrame(() => updateRingsRef.current());
   }, [awayIds, bottomStudy, built, displayView, overlays, simplified, timeframe, towardIds]);
+
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    const timeScale = chart.timeScale();
+    let frame = 0;
+
+    if (chartFocused) {
+      if (!previousFocusRef.current) {
+        const options = timeScale.options();
+        normalViewRef.current = {
+          chart,
+          timeframe,
+          range: timeScale.getVisibleLogicalRange(),
+          minBarSpacing: options.minBarSpacing,
+          maxBarSpacing: options.maxBarSpacing,
+          rightOffset: options.rightOffset,
+        };
+      }
+      previousFocusRef.current = true;
+
+      const fit = () => {
+        if (chartRef.current !== chart) return;
+        fitEntireChart(chart, candlesRef.current.length);
+        if (built.emptyReason !== "no-events") {
+          mainSeriesRef.current?.priceScale().applyOptions({ autoScale: true });
+        }
+      };
+      fit();
+      frame = requestAnimationFrame(fit);
+      let lastWidth = timeScale.width();
+      const onSize = (width: number) => {
+        if (width === lastWidth) return;
+        lastWidth = width;
+        fit();
+      };
+      timeScale.subscribeSizeChange(onSize);
+      return () => {
+        cancelAnimationFrame(frame);
+        try {
+          timeScale.unsubscribeSizeChange(onSize);
+        } catch {
+          // The chart may already have been removed when changing timeframe.
+        }
+      };
+    }
+
+    if (previousFocusRef.current) {
+      previousFocusRef.current = false;
+      const saved = normalViewRef.current;
+      normalViewRef.current = null;
+      const restore = () => {
+        if (chartRef.current !== chart) return;
+        if (saved && saved.chart === chart && saved.timeframe === timeframe && saved.range) {
+          timeScale.applyOptions({
+            minBarSpacing: saved.minBarSpacing,
+            maxBarSpacing: saved.maxBarSpacing,
+            rightOffset: saved.rightOffset,
+          });
+          timeScale.setVisibleLogicalRange(saved.range);
+        } else {
+          timeScale.applyOptions({ rightOffset: 0.8 });
+          showCandlesProportionally(chart, candlesRef.current.length, chartContainerRef.current?.clientWidth ?? 360, timeframe);
+        }
+      };
+      restore();
+      frame = requestAnimationFrame(restore);
+      return () => cancelAnimationFrame(frame);
+    }
+  }, [chartFocused, displayView, language, simplified, timeframe]);
 
   useEffect(() => {
     (Object.keys(STATE_COLORS) as Array<keyof typeof STATE_COLORS>).forEach((key) => {
