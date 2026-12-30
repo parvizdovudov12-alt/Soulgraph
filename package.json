@@ -13,7 +13,9 @@
     "db:push": "drizzle-kit push",
     "build:ios:web": "vite build --mode ios",
     "ios:sync": "npm run build:ios:web && cap sync ios",
-    "ios:open": "cap open ios"
+    "ios:open": "cap open ios",
+    "android:debug": "bash android/build.sh debug",
+    "android:release": "bash android/build.sh release"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",
