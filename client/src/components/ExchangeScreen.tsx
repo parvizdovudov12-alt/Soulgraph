@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { ChevronDown, ChevronLeft, Maximize2, X } from "lucide-react";
+import { Maximize2, X } from "lucide-react";
 import LifeChart, { type NewsEvent, type StateData } from "@/components/LifeChart";
 import { LifePulseBar } from "@/components/LifePulseBar";
 import { QuickLogBar } from "@/components/QuickLogBar";
@@ -257,15 +257,14 @@ export function ExchangeScreen({
   return (
     <section className={`flex min-h-0 flex-col bg-black text-white lg:h-full ${chartFocused ? "h-[100dvh]" : "min-h-[100dvh] lg:min-h-0"}`} data-testid="exchange-screen" data-ui-mode={isLite ? "lite" : "pro"}>
       <header className="sticky top-0 z-30 flex min-h-11 shrink-0 items-center gap-0.5 bg-black px-[max(0.25rem,env(safe-area-inset-left))] pt-[env(safe-area-inset-top)] pr-[max(0.25rem,env(safe-area-inset-right))] lg:static lg:hidden">
-        <button type="button" className="flex h-10 w-10 shrink-0 items-center justify-center text-white" onClick={() => setTab("chart")} aria-label={copy.chart} data-testid="button-exchange-back">
-          <ChevronLeft className="h-5 w-5" />
-        </button>
-        <h2 className="min-w-0 flex-1 truncate text-center text-[15px] font-semibold max-[359px]:sr-only">{copy.title}</h2>
+        <h2 className="min-w-0 flex-1 truncate pl-2 text-left text-[15px] font-semibold">{copy.title}</h2>
         <div className="ml-auto flex shrink-0 items-center">
           {tools}
-          <button type="button" className="flex h-10 w-10 shrink-0 items-center justify-center text-white" onClick={onFullscreen} data-testid="button-exchange-fullscreen" aria-label="Fullscreen">
-            <Maximize2 className="h-4 w-4" />
-          </button>
+          {isLite ? null : (
+            <button type="button" className="flex h-10 w-10 shrink-0 items-center justify-center text-white" onClick={onFullscreen} data-testid="button-exchange-fullscreen" aria-label="Fullscreen">
+              <Maximize2 className="h-4 w-4" />
+            </button>
+          )}
         </div>
       </header>
 
@@ -273,7 +272,6 @@ export function ExchangeScreen({
         <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setTab("chart")}>
           <span className="flex items-center gap-1 text-[18px] font-semibold leading-none">
             <span className="truncate">{tokenName || copy.instrument}</span>
-            <ChevronDown className="h-4 w-4 shrink-0 text-[#848e9c]" />
           </span>
           <span className="mt-0.5 block truncate text-[11px] text-[#848e9c]">{copy.instrument}</span>
         </button>
@@ -289,7 +287,6 @@ export function ExchangeScreen({
       <div className="hidden h-9 shrink-0 items-center gap-3 overflow-x-auto border-b border-white/10 px-3 lg:flex">
         <button type="button" className="flex min-w-0 shrink items-baseline gap-1.5 text-left" onClick={() => setTab("chart")}>
           <span className="truncate text-[15px] font-semibold leading-none">{tokenName || copy.instrument}</span>
-          <ChevronDown className="h-3.5 w-3.5 shrink-0 self-center text-[#848e9c]" />
           <span className="hidden truncate text-[10px] text-[#848e9c] xl:inline">{copy.instrument}</span>
         </button>
         <div className="flex shrink-0 items-baseline gap-2">
