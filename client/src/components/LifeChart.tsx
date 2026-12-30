@@ -20,6 +20,7 @@ import { Expand, Minus, Plus } from "lucide-react";
 import NewsPopup from "./NewsPopup";
 import { formatPeriodLabel, type Timeframe } from "@/lib/dateUtils";
 import { useLanguage } from "@/lib/i18n";
+import { useUiMode } from "@/lib/uiMode";
 import { buildLifeCandles, candleChange, type ChartEvent, type LifeCandle } from "@shared/chartCandles";
 import { bollingerSeries, emaSeries, kdjSeries, lastNumber, macdSeries, parabolicSar, smaSeries } from "@shared/chartIndicators";
 import { formatAxisLabel, timeframeButtonLabel, timeframeButtonTitle } from "@shared/chartTime";
@@ -220,6 +221,8 @@ export default function LifeChart({
   children,
 }: LifeChartProps) {
   const { language } = useLanguage();
+  const { isLite } = useUiMode();
+  const simplified = isLite;
   const [view, setView] = useState<ChartView>(chartType === "line" ? "line" : "candles");
   const [overlays, setOverlays] = useState<Record<OverlayKey, boolean>>({ ma: true, ema: false, boll: false, sar: false });
   const [bottomStudy, setBottomStudy] = useState<BottomStudy>("mavol");
@@ -272,7 +275,8 @@ export default function LifeChart({
     });
   }, [data, news, timeframe, weights.financial, weights.mental, weights.moral, weights.physical]);
 
-  const displayView: ChartView = built.emptyReason === "no-events" ? "line" : view;
+  const displayView: ChartView = built.emptyReason === "no-events" ? "line" : simplified ? "candles" : view;
+  const priceScaleMargins = simplified ? { top: 0.08, bottom: 0.08 } : { top: 0.08, bottom: 0.26 };
   const activeCandle = useMemo(() => {
     if (hoverTime !== null) {
       return built.candles.find((candle) => candle.time === hoverTime) ?? null;
@@ -438,7 +442,7 @@ export default function LifeChart({
       },
       rightPriceScale: {
         borderColor: "rgba(255,255,255,0.08)",
-        scaleMargins: { top: 0.08, bottom: 0.26 },
+        scaleMargins: priceScaleMargins,
       },
       localization: {
         locale: language === "ru" ? "ru-RU" : "en-US",
@@ -502,7 +506,7 @@ export default function LifeChart({
     }
 
     mainSeriesRef.current.priceScale().applyOptions({
-      scaleMargins: { top: 0.08, bottom: 0.26 },
+      scaleMargins: priceScaleMargins,
     });
     volumeSeriesRef.current = chart.addSeries(HistogramSeries, {
       priceFormat: { type: "volume" },
@@ -590,7 +594,7 @@ export default function LifeChart({
       volumeSeriesRef.current = null;
       studySeriesRef.current = {};
     };
-  }, [displayView, language, timeframe]);
+  }, [displayView, language, simplified, timeframe]);
 
   useEffect(() => {
     const chart = chartRef.current;
@@ -637,21 +641,24 @@ export default function LifeChart({
       series.applyOptions({ visible });
       series.setData(visible ? studyLine(candles, values) : []);
     };
-    show("ma7", overlays.ma, ma7);
-    show("ma14", overlays.ma, ma14);
-    show("ma28", overlays.ma, ma28);
-    show("ema", overlays.ema, ema);
-    show("bollMid", overlays.boll, bands.middle);
-    show("bollUp", overlays.boll, bands.upper);
-    show("bollDown", overlays.boll, bands.lower);
-    show("sar", overlays.sar, sar);
-    show("vol5", bottomStudy === "mavol", vol5);
-    show("vol10", bottomStudy === "mavol", vol10);
-    show("macd", bottomStudy === "macd", macd.macd);
-    show("signal", bottomStudy === "macd", macd.signal);
-    show("k", bottomStudy === "kdj", kdj.k);
-    show("d", bottomStudy === "kdj", kdj.d);
-    if (bottomStudy === "macd") {
+    show("ma7", !simplified && overlays.ma, ma7);
+    show("ma14", !simplified && overlays.ma, ma14);
+    show("ma28", !simplified && overlays.ma, ma28);
+    show("ema", !simplified && overlays.ema, ema);
+    show("bollMid", !simplified && overlays.boll, bands.middle);
+    show("bollUp", !simplified && overlays.boll, bands.upper);
+    show("bollDown", !simplified && overlays.boll, bands.lower);
+    show("sar", !simplified && overlays.sar, sar);
+    show("vol5", !simplified && bottomStudy === "mavol", vol5);
+    show("vol10", !simplified && bottomStudy === "mavol", vol10);
+    show("macd", !simplified && bottomStudy === "macd", macd.macd);
+    show("signal", !simplified && bottomStudy === "macd", macd.signal);
+    show("k", !simplified && bottomStudy === "kdj", kdj.k);
+    show("d", !simplified && bottomStudy === "kdj", kdj.d);
+    if (simplified) {
+      volumeSeries.applyOptions({ visible: false });
+      volumeSeries.setData([]);
+    } else if (bottomStudy === "macd") {
       volumeSeries.applyOptions({ visible: true });
       volumeSeries.setData(candles.flatMap((candle, index) => {
         const value = macd.histogram[index];
@@ -714,7 +721,7 @@ export default function LifeChart({
 
     preserveRangeRef.current = true;
     requestAnimationFrame(() => updateRingsRef.current());
-  }, [awayIds, bottomStudy, built, displayView, overlays, timeframe, towardIds]);
+  }, [awayIds, bottomStudy, built, displayView, overlays, simplified, timeframe, towardIds]);
 
   useEffect(() => {
     (Object.keys(STATE_COLORS) as Array<keyof typeof STATE_COLORS>).forEach((key) => {
@@ -812,7 +819,7 @@ export default function LifeChart({
 
   return (
     <div className={presentation === "bybit" ? "relative flex h-full min-h-0 flex-1 flex-col bg-black" : "flex h-[68vh] min-h-[460px] flex-col overflow-hidden rounded-sm border border-white/10 bg-[#0b0e11] shadow-[0_18px_70px_rgba(0,0,0,0.45)] sm:h-[62vh] lg:h-full lg:min-h-0"} data-testid="life-chart">
-      {presentation === "bybit" ? (
+      {presentation === "bybit" && !simplified ? (
         <>
           <div className="flex shrink-0 items-center gap-2 px-3 py-1 text-[12px] text-[#848e9c] lg:h-6 lg:px-2 lg:py-0">
             <span className="shrink-0">{language === "ru" ? "Группа" : "Group"}</span>
@@ -841,7 +848,7 @@ export default function LifeChart({
           </div>
         </>
       ) : null}
-      {presentation === "classic" ? (
+      {presentation === "classic" && !simplified ? (
       <div className="flex shrink-0 flex-col gap-1 border-b border-white/10 bg-[#0b0e11] px-2 py-1.5 sm:flex-row sm:items-center sm:justify-between sm:px-3">
         <div className="min-w-0 overflow-x-auto">
           <div className="flex w-max items-center gap-1 text-[12px] font-semibold text-[#848e9c]">
@@ -900,12 +907,12 @@ export default function LifeChart({
           style={{ touchAction: "none" }}
           data-testid="chart-container"
         />
-        {presentation === "bybit" ? (
+        {presentation === "bybit" && !simplified ? (
           <div className="pointer-events-none absolute left-2 right-16 top-1 z-20 hidden gap-3 overflow-hidden whitespace-nowrap font-mono text-[10px] leading-none lg:flex">
             {maLegend}
           </div>
         ) : null}
-        {presentation === "bybit" && extremes ? (
+        {presentation === "bybit" && !simplified && extremes ? (
           <>
             <div className="pointer-events-none absolute z-20 -translate-y-1/2 font-mono text-[10px] text-[#c5c8ce]" style={{ left: Math.max(4, extremes.high.x - 72), top: extremes.high.y }} data-testid="chart-high-label">
               <span className="border-b border-dashed border-white/40 pr-3">{extremes.high.value.toFixed(1)}</span>
@@ -917,7 +924,7 @@ export default function LifeChart({
         ) : null}
 
         <div className="pointer-events-none absolute left-2 right-16 top-2 z-20 sm:left-3 sm:right-24">
-          {presentation === "classic" ? (
+          {presentation === "classic" && !simplified ? (
           <div className="font-mono text-[11px] leading-5 text-[#848e9c] sm:text-xs" data-testid="chart-ohlc">
             <span className="mr-2 font-sans text-[13px] font-semibold text-white">{tokenName}</span>
             <span className="mr-2 text-[#aeb4bf]">{timeframeButtonLabel(timeframe, language)}</span>
@@ -949,7 +956,7 @@ export default function LifeChart({
           {built.emptyReason === "no-events" ? <div className="mt-1 text-[11px] text-[#848e9c]">{copy.flat}</div> : null}
         </div>
 
-        {bottomStudy === "mavol" && activeCandle && activeCandle.volume > 0 ? (
+        {!simplified && bottomStudy === "mavol" && activeCandle && activeCandle.volume > 0 ? (
           <div className="pointer-events-none absolute bottom-[22%] left-2 z-20 flex gap-2 font-mono text-[10px]" data-testid="chart-volume">
             <span className="text-[#848e9c]">VOLUME <span className={candleIsUp(activeCandle) ? "text-[#20b26c]" : "text-[#ef454a]"}>{activeCandle.volume}</span></span>
             {presentation === "bybit" ? <span className="text-[#f0b90b]">MA5: {formatStudy(studyReadout.vol5)}</span> : null}
@@ -992,7 +999,7 @@ export default function LifeChart({
         ) : null}
       </div>
 
-      {presentation === "bybit" ? (
+      {presentation === "bybit" && !simplified ? (
         <div className="flex shrink-0 items-center gap-3 overflow-x-auto border-t border-white/10 px-3 py-1.5 text-[11px] font-semibold lg:h-7 lg:gap-2.5 lg:px-2 lg:py-0" data-testid="chart-indicator-tabs">
           {overlayButtons.map((button) => (
             <button
