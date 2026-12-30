@@ -119,7 +119,7 @@ export default function ViewUser({ userId, onBack }: ViewUserProps) {
 
   if (error || !data) {
     return (
-      <div className="min-h-screen bg-background p-4">
+      <div className="min-h-screen bg-background px-4 pb-4 pt-[max(1rem,env(safe-area-inset-top))]">
         <Button size="icon" variant="ghost" onClick={onBack} data-testid="button-back"><ArrowLeft className="h-5 w-5" /></Button>
         <div className="text-center py-8 text-muted-foreground">{t.userNotFound}</div>
       </div>
@@ -133,7 +133,7 @@ export default function ViewUser({ userId, onBack }: ViewUserProps) {
 
   return (
     <div className="min-h-screen bg-background text-foreground">
-      <div className="p-4 max-w-4xl mx-auto">
+      <div className="px-4 pb-4 pt-[max(1rem,env(safe-area-inset-top))] max-w-4xl mx-auto">
         <div className="flex items-center gap-3 mb-4">
           <Button size="icon" variant="ghost" onClick={onBack} data-testid="button-back"><ArrowLeft className="h-5 w-5" /></Button>
           <h1 className="text-lg font-bold">{t.profile}</h1>

@@ -98,8 +98,8 @@ export default function ResetPasswordPage({ onDone }: ResetPasswordPageProps) {
   };
 
   return (
-    <div className="relative min-h-dvh overflow-y-auto bg-[#090c0f] px-4 py-8 text-white">
-      <div className="absolute right-4 top-4 z-20">
+    <div className="relative min-h-dvh overflow-y-auto bg-[#090c0f] px-4 py-[max(2rem,env(safe-area-inset-top))] text-white">
+      <div className="absolute right-4 top-[max(1rem,env(safe-area-inset-top))] z-20">
         <LanguageSwitcher />
       </div>
       <div className="mx-auto flex min-h-[calc(100dvh-4rem)] w-full max-w-md items-center">

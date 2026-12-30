@@ -247,14 +247,14 @@ export function ExchangeScreen({
 
   return (
     <section className="flex h-[100dvh] min-h-0 flex-col bg-black text-white lg:h-full" data-testid="exchange-screen">
-      <header className="flex h-11 shrink-0 items-center gap-2 px-2 lg:hidden">
-        <button type="button" className="flex h-8 w-8 items-center justify-center text-white" onClick={() => setTab("chart")} aria-label={copy.chart} data-testid="button-exchange-back">
+      <header className="flex min-h-11 shrink-0 items-center gap-0.5 px-[max(0.25rem,env(safe-area-inset-left))] pt-[env(safe-area-inset-top)] pr-[max(0.25rem,env(safe-area-inset-right))] lg:hidden">
+        <button type="button" className="flex h-10 w-10 shrink-0 items-center justify-center text-white" onClick={() => setTab("chart")} aria-label={copy.chart} data-testid="button-exchange-back">
           <ChevronLeft className="h-5 w-5" />
         </button>
-        <h2 className="flex-1 text-center text-[16px] font-semibold">{copy.title}</h2>
-        <div className="flex items-center gap-1">
+        <h2 className="min-w-0 flex-1 truncate text-center text-[15px] font-semibold max-[359px]:sr-only">{copy.title}</h2>
+        <div className="ml-auto flex shrink-0 items-center">
           {tools}
-          <button type="button" className="flex h-8 w-8 items-center justify-center text-white" onClick={onFullscreen} data-testid="button-exchange-fullscreen" aria-label="Fullscreen">
+          <button type="button" className="flex h-10 w-10 shrink-0 items-center justify-center text-white" onClick={onFullscreen} data-testid="button-exchange-fullscreen" aria-label="Fullscreen">
             <Maximize2 className="h-4 w-4" />
           </button>
         </div>
@@ -262,22 +262,22 @@ export function ExchangeScreen({
 
       <div className="flex items-start justify-between gap-2 px-3 pb-1 lg:hidden">
         <button type="button" className="min-w-0 text-left" onClick={() => setTab("chart")}>
-          <span className="flex items-center gap-1 text-[20px] font-semibold leading-none">
+          <span className="flex items-center gap-1 text-[18px] font-semibold leading-none">
             <span className="truncate">{tokenName || copy.instrument}</span>
             <ChevronDown className="h-4 w-4 shrink-0 text-[#848e9c]" />
           </span>
-          <span className="mt-1 block text-[11px] text-[#848e9c]">{copy.instrument}</span>
+          <span className="mt-0.5 block text-[11px] text-[#848e9c]">{copy.instrument}</span>
         </button>
-        <div className="flex items-center gap-2">
-          <div className="rounded-md bg-[#13281f] px-2 py-1 text-center leading-tight">
+        <div className="flex shrink-0 items-center gap-1.5">
+          <div className="rounded-md bg-[#13281f] px-2 py-1 text-center leading-tight whitespace-nowrap">
             <div className="text-[10px] font-semibold text-[#20b26c]">{copy.badge}</div>
             <div className="font-mono text-[11px] text-[#20b26c]" data-testid="exchange-badge">{pulse.streak}</div>
           </div>
           <div className="flex rounded-full bg-[#1e2329] p-0.5">
-            <button type="button" className={`rounded-full px-2.5 py-1 text-[11px] ${!listMode ? "bg-[#2b3139] text-white" : "text-[#848e9c]"}`} onClick={() => { setListMode(false); setTab("chart"); }} data-testid="button-exchange-candles">
+            <button type="button" className={`flex h-10 min-w-10 items-center justify-center rounded-full px-2.5 text-[13px] ${!listMode ? "bg-[#2b3139] text-white" : "text-[#848e9c]"}`} onClick={() => { setListMode(false); setTab("chart"); }} data-testid="button-exchange-candles">
               ▯
             </button>
-            <button type="button" className={`rounded-full px-2.5 py-1 text-[11px] ${listMode ? "bg-[#2b3139] text-white" : "text-[#848e9c]"}`} onClick={() => { setListMode(true); setTab("feed"); }} data-testid="button-exchange-list">
+            <button type="button" className={`flex h-10 min-w-10 items-center justify-center rounded-full px-2.5 text-[13px] ${listMode ? "bg-[#2b3139] text-white" : "text-[#848e9c]"}`} onClick={() => { setListMode(true); setTab("feed"); }} data-testid="button-exchange-list">
               ≡
             </button>
           </div>
@@ -320,12 +320,12 @@ export function ExchangeScreen({
         </div>
       </div>
 
-      <div className="flex shrink-0 items-end gap-3 border-b border-white/10 px-3 text-[13px] lg:h-8 lg:items-center lg:gap-2 lg:text-[12px]">
+      <div className="flex shrink-0 items-end gap-2.5 overflow-x-auto border-b border-white/10 px-3 text-[13px] lg:h-8 lg:items-center lg:gap-2 lg:overflow-x-auto lg:text-[12px]">
         {tabs.map((item) => (
           <button
             key={item.id}
             type="button"
-            className={`relative pb-2 lg:flex lg:h-8 lg:items-center lg:pb-0 ${tab === item.id ? "font-semibold text-white" : "text-[#848e9c]"}`}
+            className={`relative min-h-10 min-w-10 shrink-0 px-0.5 pb-2 lg:flex lg:h-8 lg:min-h-0 lg:min-w-0 lg:items-center lg:px-0 lg:pb-0 ${tab === item.id ? "font-semibold text-white" : "text-[#848e9c]"}`}
             onClick={() => setTab(item.id)}
             data-testid={`button-exchange-tab-${item.id}`}
           >
@@ -346,12 +346,12 @@ export function ExchangeScreen({
       <div className={`min-h-0 flex-1 lg:flex lg:flex-col ${chartFocused ? "flex flex-col overflow-hidden" : tab === "chart" && !listMode ? "overflow-y-auto lg:overflow-hidden" : "overflow-y-auto"}`}>
       {tab === "chart" && !listMode ? (
         <>
-          <div className="flex items-start justify-between gap-3 px-3 py-2 lg:hidden">
+          <div className="flex items-start justify-between gap-3 px-3 py-1.5 lg:hidden">
             <div>
-              <div className={`font-mono text-[30px] font-semibold leading-none ${priceColor}`} data-testid="exchange-price">
+              <div className={`font-mono text-[26px] font-semibold leading-none ${priceColor}`} data-testid="exchange-price">
                 {quote.close.toFixed(2)}
               </div>
-              <div className={`mt-1 font-mono text-[13px] ${priceColor}`}>
+              <div className={`mt-1 font-mono text-[12px] ${priceColor}`}>
                 {changeText}
               </div>
             </div>

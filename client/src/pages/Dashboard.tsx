@@ -903,14 +903,14 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
           onSetGoal={() => setGoalEditorToken((current) => current + 1)}
           levelLabel={levelProgress ? `${levelProgress.level}` : undefined}
           tools={(
-            <div className="flex items-center gap-1 lg:hidden">
-              <LanguageSwitcher />
+            <div className="flex items-center gap-0.5 lg:hidden">
+              <LanguageSwitcher compact touch />
               {onOpenFriends ? (
-                <Button size="icon" variant="ghost" onClick={onOpenFriends} data-testid="button-open-friends-mobile">
+                <Button size="icon" variant="ghost" className="h-10 w-10" onClick={onOpenFriends} data-testid="button-open-friends-mobile">
                   <Users className="h-4 w-4" />
                 </Button>
               ) : null}
-              <ConnectWallet />
+              <ConnectWallet compact touch hideIdentity />
             </div>
           )}
         />
