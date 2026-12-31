@@ -7,7 +7,7 @@ import { createMailer, type PasswordResetMailer } from "./mailer";
 
 export const PASSWORD_RESET_TTL_MS = 45 * 60 * 1000;
 export const PASSWORD_RESET_REQUEST_MESSAGE =
-  "Ссылка для сброса пароля отправлена на вашу почту. Проверьте входящие и папку «Спам».";
+  "Если аккаунт с этим email существует, ссылка для сброса пароля отправлена на почту. Проверьте входящие и папку «Спам». Если письма нет, проверьте, что email указан без ошибки.";
 export const PASSWORD_RESET_EMAIL_NOT_FOUND_MESSAGE = PASSWORD_RESET_REQUEST_MESSAGE;
 export const PASSWORD_RESET_EMAIL_NOT_FOUND_CODE = "EMAIL_NOT_FOUND";
 export const PASSWORD_RESET_RATE_LIMIT_MESSAGE = "Слишком много запросов. Попробуйте позже.";
@@ -114,6 +114,8 @@ export async function requestPasswordReset(deps: PasswordResetDeps, req: Request
   try {
     const user = await deps.storage.findUserByEmail(email);
     if (!user?.email) {
+      // Same response as for a known email (no account enumeration), but leave a trace in the log.
+      console.info("Password reset requested for an email without an account. No email was sent.");
       res.json({ message: PASSWORD_RESET_REQUEST_MESSAGE });
       return;
     }
@@ -128,6 +130,11 @@ export async function requestPasswordReset(deps: PasswordResetDeps, req: Request
       const resetUrl = `${baseUrl}/reset-password?token=${encodeURIComponent(token)}`;
       try {
         await deps.mailer.sendPasswordReset(user.email, resetUrl);
+        if (deps.mailer.isConfigured && !deps.mailer.isConfigured()) {
+          console.warn("Password reset email was not sent: SMTP is not configured.");
+        } else {
+          console.info("Password reset email sent.");
+        }
       } catch (error) {
         console.warn("Password reset email could not be delivered. The request will still succeed.");
         logDevLink(deps.isProduction, resetUrl);

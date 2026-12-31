@@ -22,6 +22,7 @@ interface NewsPopupProps {
   onDeleteAll?: () => void;
   isDeleting?: boolean;
   position: { x: number; y: number };
+  readOnly?: boolean;
 }
 
 const impactLabels = {
@@ -53,6 +54,7 @@ export default function NewsPopup({
   onDeleteAll,
   isDeleting = false,
   position,
+  readOnly = false,
 }: NewsPopupProps) {
   const { language } = useLanguage();
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
@@ -96,6 +98,52 @@ export default function NewsPopup({
     }
   };
 
+  if (readOnly) {
+    return (
+      <div
+        className="fixed z-50 max-h-[32rem] w-max max-w-[calc(100vw-24px)] overflow-hidden rounded-2xl border shadow-2xl"
+        ref={(element) => {
+          if (!element) return;
+          const width = element.offsetWidth;
+          const height = element.offsetHeight;
+          const x = Math.max(12, Math.min(popupPosition.x, window.innerWidth - width - 12));
+          const below = popupPosition.y + 16;
+          const y = below + height <= window.innerHeight - 12 ? below : popupPosition.y - height - 16;
+          element.style.left = x + "px";
+          element.style.top = Math.max(12, Math.min(y, window.innerHeight - height - 12)) + "px";
+        }}
+        style={{
+          backgroundColor: "rgba(20, 23, 30, 0.98)",
+          pointerEvents: "none",
+          borderColor: "rgba(255,255,255,0.08)",
+        }}
+        data-testid="popup-news"
+      >
+        <div className="space-y-2 px-4 py-3">
+          {events.map((event, eventIndex) => {
+            const isPositive = event.type === "positive";
+            return (
+              <div
+                key={eventIndex}
+                className="flex items-start gap-2 text-sm leading-6 text-white"
+                data-testid={"event-item-" + eventIndex}
+              >
+                {isPositive ? (
+                  <TrendingUp className="mt-1 h-4 w-4 shrink-0 text-[#00C076]" aria-label={language === "ru" ? "Позитивное" : "Positive"} />
+                ) : (
+                  <TrendingDown className="mt-1 h-4 w-4 shrink-0 text-[#F6465D]" aria-label={language === "ru" ? "Негативное" : "Negative"} />
+                )}
+                <div className="min-w-0 break-words">
+                  <p className="whitespace-pre-wrap">{event.text}</p>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <>
       <div
@@ -105,6 +153,7 @@ export default function NewsPopup({
           top: `${clampY(popupPosition.y)}px`,
           width: `${popupWidth}px`,
           backgroundColor: "rgba(20, 23, 30, 0.98)",
+          pointerEvents: readOnly ? "none" : undefined,
           borderColor: "rgba(255,255,255,0.08)",
           boxShadow: "0 30px 80px rgba(0,0,0,0.45)",
         }}
@@ -137,7 +186,7 @@ export default function NewsPopup({
             <h3 className="font-semibold text-white">{language === "ru" ? "События дня" : "Day events"}</h3>
             <span className="text-xs text-[#8D94A5]">({events.length})</span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className={readOnly ? "hidden" : "flex items-center gap-2"}>
             {onDeleteAll && events.length > 1 && (
               <Button
                 variant="ghost"
@@ -190,7 +239,7 @@ export default function NewsPopup({
                     </h4>
                     <span className="text-xs text-[#8D94A5]">{formatMoscowTime(event.time as number)} MSK</span>
                   </div>
-                  {onDelete && event.id && (
+                  {!readOnly && onDelete && event.id && (
                     <Button
                       variant="ghost"
                       size="icon"

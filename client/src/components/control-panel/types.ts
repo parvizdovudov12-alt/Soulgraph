@@ -2,6 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import type { Timeframe } from "@/lib/dateUtils";
 import type { GoalMomentum } from "@shared/goalMomentum";
 import type { GoalAnalysisResult } from "@/lib/goalCoach";
+import type { PeriodGoalAnalysisController } from "@/hooks/usePeriodGoalAnalysis";
 import type { DailyTask, TaskImpact } from "@/lib/localDashboardState";
 import type { LevelProgress } from "@/lib/levelSystem";
 
@@ -86,6 +87,7 @@ export interface ControlPanelProps {
   onProfileSave: (profile: { displayName: string; bio: string }) => Promise<boolean> | void;
   isSavingProfile: boolean;
   goalAnalysis: GoalAnalysisResult | null;
+  periodAnalysis?: PeriodGoalAnalysisController;
   goalMomentum: GoalMomentum;
   openGoalEditorToken?: number;
   analysisPeriodLabel: string;

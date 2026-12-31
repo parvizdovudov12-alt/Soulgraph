@@ -78,6 +78,10 @@ function mapNewsEvent(row: any): DBNewsEvent {
     impactMoral: row.impact_moral,
     impactFinancial: row.impact_financial,
     media: row.media ?? null,
+    goalDirection: row.goal_direction ?? null,
+    goalScore: typeof row.goal_score === "number" ? row.goal_score : null,
+    goalAdvice: row.goal_advice ?? null,
+    goalEvaluatedFor: row.goal_evaluated_for ?? null,
     createdAt: row.created_at ? new Date(row.created_at) : null,
   };
 }
@@ -265,6 +269,11 @@ export interface IStorage {
   }): Promise<Subscription>;
   getUserNewsEvents(userId: string): Promise<DBNewsEvent[]>;
   createNewsEvent(userId: string, event: Omit<InsertNewsEvent, "userId">): Promise<DBNewsEvent>;
+  updateNewsEventGoalEvaluation(
+    userId: string,
+    eventId: string,
+    evaluation: { direction: string; score: number; advice: string; evaluatedFor: string },
+  ): Promise<void>;
   deleteNewsEvent(userId: string, eventId: string): Promise<void>;
   deleteAllUserNewsEvents(userId: string): Promise<void>;
   getUserPortfolio(userId: string): Promise<{ assets: PortfolioAsset[]; transactions: PortfolioTransaction[] }>;
@@ -531,10 +540,30 @@ export class MemStorage implements IStorage {
       impactMoral: insertEvent.impactMoral ?? 0,
       impactFinancial: insertEvent.impactFinancial ?? 0,
       media: (insertEvent.media as { type: "image" | "video"; url: string }[] | null) ?? null,
+      goalDirection: null,
+      goalScore: null,
+      goalAdvice: null,
+      goalEvaluatedFor: null,
       createdAt: new Date(),
     };
     this.newsEvents.set(event.id, event);
     return event;
+  }
+
+  async updateNewsEventGoalEvaluation(
+    userId: string,
+    eventId: string,
+    evaluation: { direction: string; score: number; advice: string; evaluatedFor: string },
+  ): Promise<void> {
+    const event = this.newsEvents.get(eventId);
+    if (!event || event.userId !== userId) return;
+    this.newsEvents.set(eventId, {
+      ...event,
+      goalDirection: evaluation.direction,
+      goalScore: evaluation.score,
+      goalAdvice: evaluation.advice,
+      goalEvaluatedFor: evaluation.evaluatedFor,
+    });
   }
 
   async deleteNewsEvent(userId: string, eventId: string): Promise<void> {
@@ -917,6 +946,13 @@ export class PostgresStorage implements IStorage {
       await client.query(`
         ALTER TABLE users
         ADD COLUMN IF NOT EXISTS two_factor_enabled boolean DEFAULT false
+      `);
+      await client.query(`
+        ALTER TABLE news_events
+        ADD COLUMN IF NOT EXISTS goal_direction text,
+        ADD COLUMN IF NOT EXISTS goal_score integer,
+        ADD COLUMN IF NOT EXISTS goal_advice text,
+        ADD COLUMN IF NOT EXISTS goal_evaluated_for text
       `);
       await client.query(`
         ALTER TABLE users
@@ -1372,6 +1408,31 @@ export class PostgresStorage implements IStorage {
         ]
       );
       return mapNewsEvent(result.rows[0]);
+    });
+  }
+
+  async updateNewsEventGoalEvaluation(
+    userId: string,
+    eventId: string,
+    evaluation: { direction: string; score: number; advice: string; evaluatedFor: string },
+  ): Promise<void> {
+    await withClient(async (client) => {
+      await client.query(
+        `update news_events
+         set goal_direction = $3,
+             goal_score = $4,
+             goal_advice = $5,
+             goal_evaluated_for = $6
+         where id = $1 and user_id = $2`,
+        [
+          eventId,
+          userId,
+          evaluation.direction,
+          evaluation.score,
+          evaluation.advice,
+          evaluation.evaluatedFor,
+        ],
+      );
     });
   }
 

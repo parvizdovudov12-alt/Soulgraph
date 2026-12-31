@@ -21,6 +21,9 @@ export interface SoulgraphAdvisorEvent {
   impactPhysical: number;
   impactMoral: number;
   impactFinancial: number;
+  goalDirection?: string | null;
+  goalScore?: number | null;
+  goalAdvice?: string | null;
 }
 
 export interface SoulgraphAdvisorTask {
