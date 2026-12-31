@@ -55,6 +55,10 @@ export interface NewsEvent {
     type: "image" | "video";
     url: string;
   }[];
+  goalDirection?: "toward" | "away" | "neutral" | null;
+  goalScore?: number | null;
+  goalAdvice?: string | null;
+  goalEvaluatedFor?: string | null;
   groupedEvents?: NewsEvent[];
 }
 
@@ -387,8 +391,15 @@ export default function LifeChart({
     setPopupPosition({ x: clientX, y: clientY });
   };
 
+  const clearOnlyEventsRef = useRef(() => setSelectedNews([]));
+
   const openChartEventsRef = useRef(openEvents);
   openChartEventsRef.current = openEvents;
+  const clearChartEventsRef = useRef(() => {});
+  clearChartEventsRef.current = () => {
+    setSelectedNews([]);
+    setHoverTime(null);
+  };
 
   const fitChart = () => {
     try {
@@ -449,18 +460,20 @@ export default function LifeChart({
         horzLines: { color: "rgba(255,255,255,0.04)" },
       },
       crosshair: {
-        mode: CrosshairMode.Magnet,
+        mode: CrosshairMode.Hidden,
         vertLine: {
           color: "rgba(132,142,156,0.65)",
           width: 1,
           style: LineStyle.Dashed,
           labelBackgroundColor: "#1e2329",
+          labelVisible: false,
         },
         horzLine: {
           color: "rgba(132,142,156,0.65)",
           width: 1,
           style: LineStyle.Dashed,
           labelBackgroundColor: "#1e2329",
+          labelVisible: false,
         },
       },
       timeScale: {
@@ -605,15 +618,6 @@ export default function LifeChart({
 
     const onRange = () => updateRingsRef.current();
     chart.timeScale().subscribeVisibleLogicalRangeChange(onRange);
-    chart.subscribeCrosshairMove((param) => {
-      if (gesture?.active) return;
-      if (!param.time || !param.point) {
-        setHoverTime(null);
-        return;
-      }
-      const time = asUnix(param.time as Time);
-      setHoverTime(candlesRef.current.some((candle) => candle.time === time) ? time : null);
-    });
     let gesture: {
       pointerId: number;
       pointerType: string;
@@ -650,16 +654,23 @@ export default function LifeChart({
       const series = mainSeriesRef.current;
       if (series) chart.setCrosshairPosition(candle.close, candle.time as UTCTimestamp, series);
       setHoverTime(candle.time);
-      if (candle.events.length > 0 && gesture.selectedTime !== candle.time) {
+      if (gesture.selectedTime !== candle.time) {
         gesture.selectedTime = candle.time;
-        openChartEventsRef.current(candle.events, clientX, clientY);
+        if (candle.events.length > 0) {
+          openChartEventsRef.current(candle.events, clientX, clientY);
+        } else {
+          clearOnlyEventsRef.current();
+        }
       }
     };
 
     const finishGesture = () => {
       clearTimer();
       if (gesture?.active) {
+        chart.clearCrosshairPosition();
+        clearChartEventsRef.current();
         chart.applyOptions({
+          crosshair: { mode: CrosshairMode.Hidden },
           handleScroll: {
             mouseWheel: true,
             pressedMouseMove: true,
@@ -731,6 +742,7 @@ export default function LifeChart({
         }
         gesture.active = true;
         chart.applyOptions({
+          crosshair: { mode: CrosshairMode.Magnet },
           handleScroll: {
             mouseWheel: true,
             pressedMouseMove: false,
@@ -1203,7 +1215,7 @@ export default function LifeChart({
               <button type="button" className="flex h-7 w-7 items-center justify-center text-[#848e9c] lg:h-6 lg:w-6" onClick={goToLatest} data-testid="button-chart-latest" title={copy.latest} aria-label={copy.latest}><ArrowRightToLine className="h-3.5 w-3.5" /></button>
             </div>
           </div>
-          <div className="flex shrink-0 gap-3 overflow-x-auto px-3 pb-1 font-mono text-[11px] lg:hidden" data-testid="chart-ma-legend">
+          <div className="flex shrink-0 gap-3 overflow-x-auto px-3 pb-1 font-mono text-[11px] lg:hidden" data-testid="chart-ma-legend" style={{ visibility: hoverTime !== null ? "hidden" : undefined }}>
             {maLegend}
           </div>
         </>
@@ -1303,7 +1315,7 @@ export default function LifeChart({
           data-testid="chart-container"
         />
         {presentation === "bybit" && !simplified ? (
-          <div className="pointer-events-none absolute left-2 right-16 top-1 z-20 hidden gap-3 overflow-hidden whitespace-nowrap font-mono text-[10px] leading-none lg:flex">
+          <div className="pointer-events-none absolute left-2 right-16 top-1 z-20 hidden gap-3 overflow-hidden whitespace-nowrap font-mono text-[10px] leading-none lg:flex" style={{ visibility: hoverTime !== null ? "hidden" : undefined }}>
             {maLegend}
           </div>
         ) : null}
@@ -1320,7 +1332,7 @@ export default function LifeChart({
 
         <div className="pointer-events-none absolute left-2 right-16 top-2 z-20 sm:left-3 sm:right-24">
           {presentation === "classic" && !simplified ? (
-          <div className="font-mono text-[11px] leading-5 text-[#848e9c] sm:text-xs" data-testid="chart-ohlc">
+          <div className="font-mono text-[11px] leading-5 text-[#848e9c] sm:text-xs" data-testid="chart-ohlc" style={{ visibility: hoverTime !== null ? "hidden" : undefined }}>
             <span className="mr-2 font-sans text-[13px] font-semibold text-white">{tokenName}</span>
             <span className="mr-2 text-[#aeb4bf]">{timeframeButtonLabel(timeframe, language)}</span>
             <span className="mr-2 text-[#eaecef]" data-testid="chart-candle-time">
@@ -1340,7 +1352,7 @@ export default function LifeChart({
         </div>
 
         {!simplified && bottomStudy === "mavol" && activeCandle && activeCandle.volume > 0 ? (
-          <div className="pointer-events-none absolute bottom-[22%] left-2 z-20 flex gap-2 font-mono text-[10px]" data-testid="chart-volume">
+          <div className="pointer-events-none absolute bottom-[22%] left-2 z-20 flex gap-2 font-mono text-[10px]" data-testid="chart-volume" style={{ visibility: hoverTime !== null ? "hidden" : undefined }}>
             <span className="text-[#848e9c]">VOLUME <span className={candleIsUp(activeCandle) ? "text-[#20b26c]" : "text-[#ef454a]"}>{activeCandle.volume}</span></span>
             {presentation === "bybit" ? <span className="text-[#f0b90b]">MA5: {formatStudy(studyReadout.vol5)}</span> : null}
             {presentation === "bybit" ? <span className="text-[#b388ff]">MA10: {formatStudy(studyReadout.vol10)}</span> : null}
@@ -1438,6 +1450,7 @@ export default function LifeChart({
 
       {selectedNews.length > 0 ? (
         <NewsPopup
+          readOnly
           events={selectedNews}
           onClose={() => setSelectedNews([])}
           onDelete={onDeleteEvent ? (eventId) => {

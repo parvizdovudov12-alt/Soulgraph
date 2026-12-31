@@ -87,6 +87,9 @@ interface PreparedEvent {
   time: number;
   impact: SphereScores;
   net: number;
+  goalDirection?: string | null;
+  goalScore?: number | null;
+  goalAdvice?: string | null;
 }
 
 export interface PreparedJournal {
@@ -164,6 +167,9 @@ export function prepareJournal(input: SoulgraphAnalysisInput): PreparedJournal {
       time: event.time,
       impact,
       net: impact.mental + impact.physical + impact.moral + impact.financial,
+      goalDirection: event.goalDirection ?? null,
+      goalScore: typeof event.goalScore === "number" ? event.goalScore : null,
+      goalAdvice: event.goalAdvice ?? null,
     });
   }
 
@@ -417,6 +423,9 @@ function buildContextPayload(
       text: event.text,
       impact: event.impact,
       net: event.net,
+      goalDirection: event.goalDirection ?? undefined,
+      goalScore: event.goalScore ?? undefined,
+      goalAdvice: event.goalAdvice ?? undefined,
     })),
     tasks: {
       completedToday: completedTasks,

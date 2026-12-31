@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { momentumFromAnalysis, type GoalMomentum } from "@shared/goalMomentum";
 import type { GoalAnalysisResult } from "@/lib/goalCoach";
+import type { PeriodGoalAnalysisController } from "@/hooks/usePeriodGoalAnalysis";
 import { useLanguage } from "@/lib/i18n";
 import type { DailyTask, TaskImpact } from "@/lib/localDashboardState";
 import type { ControlPanelText } from "./types";
@@ -30,6 +31,7 @@ interface GoalSectionProps {
   onGoalComplete: () => void;
   isGoalCompleted: boolean;
   goalAnalysis: GoalAnalysisResult | null;
+  periodAnalysis?: PeriodGoalAnalysisController;
   goalMomentum: GoalMomentum;
   showAnalysis: boolean;
   setShowAnalysis: (value: (current: boolean) => boolean) => void;
@@ -62,6 +64,7 @@ export function GoalSection({
   onGoalComplete,
   isGoalCompleted,
   goalAnalysis,
+  periodAnalysis,
   goalMomentum,
   showAnalysis,
   setShowAnalysis,
@@ -82,11 +85,9 @@ export function GoalSection({
   const { language } = useLanguage();
   const hasGoal = Boolean(goal.trim());
   const [showFullGoal, setShowFullGoal] = useState(false);
-  const towardEntries = goalAnalysis?.towardEntries.slice(0, 3) ?? [];
-  const awayEntries = goalAnalysis?.awayEntries.slice(0, 3) ?? [];
   const periodMomentum = momentumFromAnalysis(goalAnalysis);
   const editLabel = languageSafeSetGoal(t.setGoal, hasGoal);
-  const shortEdit = !hasGoal ? (language === "ru" ? "Поставить" : "Set") : (language === "ru" ? "Изменить" : "Edit");
+  const shortEdit = language === "ru" ? "Цель" : "Goal";
   const shortDone = isGoalCompleted
     ? (language === "ru" ? "✓ Достигнута" : "✓ Reached")
     : (language === "ru" ? "Выполнена" : "Complete");
@@ -122,16 +123,18 @@ export function GoalSection({
         {hasGoal ? <GoalMomentumBar momentum={goalMomentum} language={language} /> : null}
 
         <div className="mt-2 flex gap-1.5">
-          <button
-            type="button"
-            onClick={() => setIsEditingGoal(true)}
-            className={`${actionButtonClass} ${isEditingGoal ? "border-[#f0b90b]/70 text-[#f0b90b]" : ""}`}
-            data-testid={hasGoal ? "button-edit-goal" : "button-open-goal-editor"}
-            aria-label={editLabel}
-            title={editLabel}
-          >
-            {shortEdit}
-          </button>
+          {!hasGoal ? (
+            <button
+              type="button"
+              onClick={() => setIsEditingGoal(true)}
+              className={`${actionButtonClass} ${isEditingGoal ? "border-[#f0b90b]/70 text-[#f0b90b]" : ""}`}
+              data-testid="button-open-goal-editor"
+              aria-label={editLabel}
+              title={editLabel}
+            >
+              {shortEdit}
+            </button>
+          ) : null}
           {hasGoal ? (
             <>
               <button
@@ -199,21 +202,38 @@ export function GoalSection({
         ) : null}
 
         {showAnalysis ? (
-          <div className="mt-2 border-t border-white/10 pt-2">
+          <div className="mt-2 border-t border-white/10 pt-2" data-testid="period-goal-analysis-panel">
             {!hasGoal ? (
               <p className="text-[12px] text-[#eaecef]">{t.noGoal}</p>
-            ) : !goalAnalysis ? (
-              <p className="text-[12px] text-[#eaecef]">{t.analysisEmpty}</p>
             ) : (
               <div className="space-y-2">
-                <div>
-                  <p className="text-[10px] font-semibold uppercase tracking-wide text-[#848e9c]">{t.direction}</p>
-                  <p className="mt-1 text-[12px] leading-snug text-[#eaecef]">{goalAnalysis.summary}</p>
-                </div>
                 <GoalMomentumBar momentum={periodMomentum} language={language} scope="period" />
-                <div className="grid gap-2">
-                  <GoalEntries title={t.toward} tone="positive" entries={towardEntries} />
-                  <GoalEntries title={t.away} tone="negative" entries={awayEntries} />
+                <div className="rounded-md border border-white/10 bg-white/[0.03] p-2.5" data-testid="period-goal-ai-analysis">
+                  {periodAnalysis?.isLoading ? (
+                    <p className="text-[12px] leading-relaxed text-[#848e9c]" data-testid="period-goal-ai-loading">
+                      {language === "ru" ? "Анализирую график за период..." : "Analyzing chart for this period..."}
+                    </p>
+                  ) : periodAnalysis?.analysis ? (
+                    <div className="space-y-2">
+                      <p className="whitespace-pre-line text-[12px] leading-relaxed text-[#eaecef]">
+                        {periodAnalysis.analysis}
+                      </p>
+                      <div className="flex items-center justify-end">
+                        <button
+                          type="button"
+                          onClick={periodAnalysis.refresh}
+                          className="text-[11px] font-medium text-[#848e9c] transition hover:text-[#f0b90b]"
+                          data-testid="button-refresh-period-analysis"
+                        >
+                          {language === "ru" ? "Обновить разбор" : "Refresh analysis"}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-[12px] leading-relaxed text-[#eaecef]">
+                      {goalAnalysis?.summary || t.analysisEmpty}
+                    </p>
+                  )}
                 </div>
               </div>
             )}
@@ -564,36 +584,4 @@ function formatTaskImpact(impact: TaskImpact, t: ControlPanelText) {
     .map((item) => `${item.label} ${impact[item.key] > 0 ? "+" : ""}${impact[item.key]}`);
 
   return parts.length > 0 ? parts.join(", ") : t.noImpact;
-}
-
-function GoalEntries({
-  title,
-  tone,
-  entries,
-}: {
-  title: string;
-  tone: "positive" | "negative";
-  entries: NonNullable<GoalAnalysisResult>["towardEntries"];
-}) {
-  const toneClasses = tone === "positive"
-    ? "border-[#20b26c]/30 bg-[#13281f] text-[#20b26c]"
-    : "border-[#f6465d]/30 bg-[#2a1518] text-[#f6465d]";
-
-  return (
-    <div className={`rounded-md border p-2.5 ${toneClasses}`}>
-      <p className="text-[10px] font-semibold uppercase tracking-wide">{title}</p>
-      <div className="mt-1.5 space-y-1.5">
-        {entries.length > 0 ? (
-          entries.map((entry) => (
-            <div key={entry.id} className="text-[12px] text-[#eaecef]">
-              <div className="font-medium">{entry.text}</div>
-              <div className="text-[11px] text-[#848e9c]">{entry.reason}</div>
-            </div>
-          ))
-        ) : (
-          <p className="text-[12px] text-[#848e9c]">-</p>
-        )}
-      </div>
-    </div>
-  );
 }

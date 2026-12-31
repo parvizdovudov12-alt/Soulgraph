@@ -8,6 +8,9 @@ import { getControlPanelText, getPeriodActionLabel, getPeriodShortLabel } from "
 import { useTwoFactor } from "./control-panel/useTwoFactor";
 import type { ControlPanelProps } from "./control-panel/types";
 import type { LifeAdvisorController } from "@/hooks/useLifeAdvisor";
+import { usePeriodGoalAnalysis } from "@/hooks/usePeriodGoalAnalysis";
+import { timeframeWindowSeconds } from "@shared/chartTime";
+import type { NewsEvent } from "@/components/LifeChart";
 export type { AiGoalAnalysisResult } from "./control-panel/types";
 
 export default function ControlPanel({
@@ -59,6 +62,22 @@ export default function ControlPanel({
   const t = useMemo(() => getControlPanelText(language, Boolean(goal.trim())), [goal, language]);
   const twoFactor = useTwoFactor(twoFactorEnabled, t);
   const premium = usePremiumModel(isAuthenticated);
+  const periodEvents = useMemo<NewsEvent[]>(() => {
+    const list = Array.isArray(news) ? (news as NewsEvent[]) : [];
+    if (list.length === 0) return [];
+    const windowSec = timeframeWindowSeconds(analysisTimeframe);
+    if (windowSec === null) return list;
+    const latest = Math.max(...list.map((e) => Number(e.time)));
+    return list.filter((e) => Number(e.time) >= latest - windowSec);
+  }, [news, analysisTimeframe]);
+  const periodAnalysis = usePeriodGoalAnalysis({
+    enabled: showAnalysis,
+    isAuthenticated,
+    goal,
+    timeframe: analysisTimeframe,
+    language,
+    periodEvents,
+  });
 
   useEffect(() => {
     setDraftGoal(goal);
@@ -151,6 +170,7 @@ export default function ControlPanel({
             onGoalComplete={onGoalComplete}
             isGoalCompleted={isGoalCompleted}
             goalAnalysis={goalAnalysis}
+            periodAnalysis={periodAnalysis}
             goalMomentum={goalMomentum}
             showAnalysis={showAnalysis}
             setShowAnalysis={setShowAnalysis}

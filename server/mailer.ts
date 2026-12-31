@@ -2,6 +2,8 @@ import nodemailer from "nodemailer";
 
 export interface PasswordResetMailer {
   sendPasswordReset(to: string, resetUrl: string): Promise<void>;
+  /** False when SMTP_HOST/SMTP_FROM are missing, so sendPasswordReset silently skips sending. */
+  isConfigured?(): boolean;
 }
 
 function isProduction() {
@@ -24,6 +26,12 @@ function logDevelopmentLink(resetUrl: string) {
 
 export function createMailer(): PasswordResetMailer {
   return {
+    isConfigured() {
+      const host = process.env.SMTP_HOST?.trim();
+      const from = process.env.SMTP_FROM?.trim() || process.env.SMTP_USER?.trim();
+      const port = Number(process.env.SMTP_PORT || 587);
+      return Boolean(host && from && Number.isFinite(port));
+    },
     async sendPasswordReset(to, resetUrl) {
       const host = process.env.SMTP_HOST?.trim();
       const from = process.env.SMTP_FROM?.trim() || process.env.SMTP_USER?.trim();

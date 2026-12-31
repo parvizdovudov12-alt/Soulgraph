@@ -56,8 +56,17 @@ export function evaluate(event: Event, goal: Goal): number {
   const hasPositiveMatch = hasAxisMatch(event.tags, goal.directionVector.positiveAxes);
   const hasNegativeMatch = hasAxisMatch(event.tags, goal.directionVector.negativeAxes);
 
-  if (hasPositiveMatch) base += 2;
-  if (hasNegativeMatch) base -= 2;
+  if (event.userSignal === "negative") {
+    // Знак события задаёт сам пользователь («+ Хорошее» / «− Плохое»).
+    // Совпадение с осью цели показывает, что событие относится к цели,
+    // но не может превратить плохое событие в движение к цели:
+    // для отрицательного события любое совпадение усиливает отдаление.
+    if (hasPositiveMatch) base -= 2;
+    if (hasNegativeMatch) base -= 2;
+  } else {
+    if (hasPositiveMatch) base += 2;
+    if (hasNegativeMatch) base -= 2;
+  }
 
   if (!hasPositiveMatch && !hasNegativeMatch) {
     base *= 0.2;

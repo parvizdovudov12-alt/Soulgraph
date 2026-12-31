@@ -98,11 +98,19 @@ export const newsEvents = pgTable("news_events", {
   impactMoral: integer("impact_moral").notNull().default(0),
   impactFinancial: integer("impact_financial").notNull().default(0),
   media: jsonb("media").$type<{ type: "image" | "video"; url: string }[]>(),
+  goalDirection: text("goal_direction"),
+  goalScore: integer("goal_score"),
+  goalAdvice: text("goal_advice"),
+  goalEvaluatedFor: text("goal_evaluated_for"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
 export const insertNewsEventSchema = createInsertSchema(newsEvents).omit({
   id: true,
+  goalDirection: true,
+  goalScore: true,
+  goalAdvice: true,
+  goalEvaluatedFor: true,
   createdAt: true,
 });
 

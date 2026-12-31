@@ -1,13 +1,4 @@
 import type { NewsEvent } from "@/components/LifeChart";
-import {
-  createInitialState,
-  evaluate,
-  explain,
-  updateState,
-  type Event as CoreEvent,
-  type Goal,
-  type SoulgraphState,
-} from "@shared/soulgraphCore";
 
 export interface GoalAnalysisEntry {
   id: string;
@@ -30,246 +21,89 @@ export interface GoalAnalysisResult {
   history: number[];
 }
 
-type GoalDimension = "mental" | "physical" | "moral" | "financial";
 type GoalCoachLanguage = "ru" | "en";
 
-const DIMENSION_LABELS: Record<GoalCoachLanguage, Record<GoalDimension, string>> = {
-  ru: {
-    mental: "фокус",
-    physical: "энергия",
-    moral: "отношения",
-    financial: "финансы",
-  },
-  en: {
-    mental: "focus",
-    physical: "energy",
-    moral: "relationships",
-    financial: "finance",
-  },
-};
-
-const GOAL_PATTERNS: Array<{ dimension: GoalDimension; patterns: string[] }> = [
-  { dimension: "physical", patterns: ["здоров", "спорт", "трен", "бег", "сон", "энерг", "health", "sleep", "fitness"] },
-  { dimension: "financial", patterns: ["деньг", "доход", "финанс", "работ", "карьер", "бизнес", "money", "income", "career"] },
-  { dimension: "mental", patterns: ["учеб", "код", "фокус", "дисципл", "дум", "study", "learn", "skill", "focus"] },
-  { dimension: "moral", patterns: ["отнош", "семь", "друз", "любов", "поддерж", "family", "friends", "relationship"] },
-];
-
-const NEGATIVE_AXES_BY_DIMENSION: Record<GoalDimension, string[]> = {
-  mental: ["distraction", "doomscrolling", "chaos", "procrastination", "расфокус", "прокрастинация", "хаос"],
-  physical: ["burnout", "fatigue", "sleep-debt", "вялость", "усталость", "недосып"],
-  moral: ["conflict", "isolation", "stress", "конфликт", "изоляция", "ссора"],
-  financial: ["overspending", "debt", "waste", "долг", "траты", "потери"],
-};
-
-const STOP_WORDS = new Set([
-  "и", "в", "во", "на", "по", "для", "к", "ко", "из", "за", "не", "что", "это", "как",
-  "a", "the", "to", "for", "of", "and", "or", "with",
-]);
-
-function normalizeText(text: string): string {
-  return text.toLowerCase().replace(/[^a-zа-я0-9\s-]/gi, " ").replace(/\s+/g, " ").trim();
+function normalizeGoalKey(goal: string | null | undefined): string {
+  return (goal ?? "").replace(/\s+/g, " ").trim();
 }
 
-function tokenize(text: string): string[] {
-  return normalizeText(text)
-    .split(" ")
-    .filter((token) => token.length > 2 && !STOP_WORDS.has(token));
+function dominantAreaLabel(event: NewsEvent, language: GoalCoachLanguage): string {
+  const scores = [
+    ["mental", Math.abs(event.impact.mental)],
+    ["physical", Math.abs(event.impact.physical)],
+    ["moral", Math.abs(event.impact.moral)],
+    ["financial", Math.abs(event.impact.financial)],
+  ] as const;
+  const top = [...scores].sort((a, b) => b[1] - a[1])[0][0];
+  const ru = { mental: "фокус", physical: "энергия", moral: "отношения", financial: "финансы" };
+  const en = { mental: "focus", physical: "energy", moral: "relationships", financial: "finance" };
+  return (language === "en" ? en : ru)[top];
 }
 
-function detectGoalDimensions(goal: string): GoalDimension[] {
-  const normalizedGoal = normalizeText(goal);
-  const matches = GOAL_PATTERNS
-    .filter((entry) => entry.patterns.some((pattern) => normalizedGoal.includes(pattern)))
-    .map((entry) => entry.dimension);
+/**
+ * Resolves an event's direction and score against the user's goal.
+ * Uses the stored AI evaluation (USER -> GOAL -> ACTION -> AI -> {direction, score, advice})
+ * when available for the current goal, and falls back to a simple sign-based rule
+ * (negative -> away, positive -> toward) for unscored events.
+ */
+export function resolveGoalEventScore(
+  event: NewsEvent,
+  goalText: string,
+): { direction: "toward" | "away" | "neutral"; score: number; advice: string; aiScored: boolean } {
+  const goalKey = normalizeGoalKey(goalText);
+  const dir = event.goalDirection;
+  const matchesGoal = !event.goalEvaluatedFor || normalizeGoalKey(event.goalEvaluatedFor) === goalKey;
 
-  return matches.length > 0 ? matches : ["mental"];
-}
+  if (matchesGoal && (dir === "toward" || dir === "away" || dir === "neutral")) {
+    const score = typeof event.goalScore === "number" && Number.isFinite(event.goalScore)
+      ? event.goalScore
+      : dir === "toward" ? 2 : dir === "away" ? -2 : 0;
+    return {
+      direction: dir,
+      score,
+      advice: event.goalAdvice?.trim() ?? "",
+      aiScored: true,
+    };
+  }
 
-function buildGoal(goalText: string, language: GoalCoachLanguage): Goal {
-  const detectedDimensions = detectGoalDimensions(goalText);
-  const goalTokens = tokenize(goalText).slice(0, 6);
-
-  const positiveAxes = Array.from(
-    new Set([
-      ...detectedDimensions,
-      ...detectedDimensions.map((dimension) => DIMENSION_LABELS[language][dimension]),
-      ...goalTokens,
-    ]),
-  );
-
-  const negativeAxes = Array.from(
-    new Set(detectedDimensions.flatMap((dimension) => NEGATIVE_AXES_BY_DIMENSION[dimension])),
-  );
-
+  const isNegative = event.type === "negative";
   return {
-    id: `goal:${goalText}`,
-    title: goalText,
-    directionVector: {
-      positiveAxes,
-      negativeAxes,
-    },
+    direction: isNegative ? "away" : "toward",
+    score: isNegative ? -2 : 2,
+    advice: "",
+    aiScored: false,
   };
 }
 
-function dominantDimensionFromEvent(event: NewsEvent): GoalDimension {
-  const dimensionScores: Record<GoalDimension, number> = {
-    mental: Math.abs(event.impact.mental),
-    physical: Math.abs(event.impact.physical),
-    moral: Math.abs(event.impact.moral),
-    financial: Math.abs(event.impact.financial),
-  };
-
-  return (Object.entries(dimensionScores) as Array<[GoalDimension, number]>).sort((a, b) => b[1] - a[1])[0][0];
-}
-
-function buildEventTags(event: NewsEvent, language: GoalCoachLanguage): string[] {
-  const dominantDimension = dominantDimensionFromEvent(event);
-  const textTags = tokenize(event.text).slice(0, 8);
-
-  return Array.from(
-    new Set([
-      ...textTags,
-      dominantDimension,
-      DIMENSION_LABELS[language][dominantDimension],
-      event.type === "positive" ? "progress" : "setback",
-    ]),
-  );
-}
-
-function toCoreEvent(event: NewsEvent, goalId: string, language: GoalCoachLanguage): CoreEvent {
-  return {
-    id: event.id || `${event.time}-${event.text}`,
-    goalId,
-    text: event.text,
-    timestamp: Number(event.time),
-    userSignal: event.type === "positive" ? "positive" : "negative",
-    tags: buildEventTags(event, language),
-    impactScore: 0,
-  };
-}
-
-function directionFromScore(score: number): GoalAnalysisEntry["direction"] {
-  if (score > 0) return "toward";
-  if (score < 0) return "away";
-  return "neutral";
-}
-
-function localizedExplain(score: number, language: GoalCoachLanguage): string {
-  if (language === "ru") {
-    if (score > 0) return "приближает к цели";
-    if (score < 0) return "отдаляет от цели";
-    return "нейтрально";
-  }
-
-  return explain({ impactScore: score });
-}
-
-function buildReason(event: CoreEvent, goal: Goal, score: number, dominantArea: string, language: GoalCoachLanguage): string {
-  const positiveMatches = event.tags.filter((tag) =>
-    goal.directionVector.positiveAxes.some((axis) => axis.toLowerCase() === tag.toLowerCase()),
-  );
-  const negativeMatches = event.tags.filter((tag) =>
-    goal.directionVector.negativeAxes.some((axis) => axis.toLowerCase() === tag.toLowerCase()),
-  );
-
-  const parts: string[] = [localizedExplain(score, language)];
-
-  if (positiveMatches.length > 0) {
-    parts.push(
-      language === "ru"
-        ? `совпадает с осью цели: ${positiveMatches.slice(0, 2).join(", ")}`
-        : `matches a goal axis: ${positiveMatches.slice(0, 2).join(", ")}`,
-    );
-  }
-
-  if (negativeMatches.length > 0) {
-    parts.push(
-      language === "ru"
-        ? `задевает зону риска: ${negativeMatches.slice(0, 2).join(", ")}`
-        : `touches a risk axis: ${negativeMatches.slice(0, 2).join(", ")}`,
-    );
-  }
-
-  parts.push(language === "ru" ? `сильнее всего влияет через ${dominantArea}` : `mostly affects the ${dominantArea} area`);
-
-  return parts.join(", ");
-}
-
-function inferSuggestions(
-  goal: Goal,
-  state: SoulgraphState,
-  awayEntries: GoalAnalysisEntry[],
-  towardEntries: GoalAnalysisEntry[],
-  language: GoalCoachLanguage,
-): string[] {
-  const suggestions: string[] = [];
-
-  if (towardEntries.length === 0) {
-    suggestions.push(
-      language === "ru"
-        ? "Добавь одно маленькое действие, которое прямо совпадает с направлением цели."
-        : "Add one small action that directly matches the goal direction.",
-    );
-  }
-
-  if (awayEntries.length > towardEntries.length) {
-    suggestions.push(
-      language === "ru"
-        ? "Сейчас действий, которые уводят в сторону, больше. Сначала убери главный источник отклонения."
-        : "Right now there are more actions that pull you away. Remove the main source of drift first.",
-    );
-  }
-
-  if (state.score > 0) {
-    suggestions.push(
-      language === "ru"
-        ? "Текущий курс положительный. Закрепи повторяющиеся действия, которые уже двигают тебя вперёд."
-        : "The current direction is positive. Reinforce the repeated actions that already move you forward.",
-    );
-  } else if (state.score < 0) {
-    suggestions.push(
-      language === "ru"
-        ? "Текущий курс проседает. Сфокусируйся на одной сильной положительной оси и убери один повторяющийся минус."
-        : "The current direction is slipping. Focus on one strong positive axis and remove one repeating negative pattern.",
-    );
-  }
-
-  if (suggestions.length === 0) {
-    suggestions.push(
-      language === "ru"
-        ? `Ориентируйся на оси цели: ${goal.directionVector.positiveAxes.slice(0, 3).join(", ")}.`
-        : `Use these goal axes as your guide: ${goal.directionVector.positiveAxes.slice(0, 3).join(", ")}.`,
-    );
-  }
-
-  return suggestions.slice(0, 3);
-}
-
-export function analyzeGoalProgress(goalText: string, events: NewsEvent[], language: GoalCoachLanguage = "ru"): GoalAnalysisResult | null {
-  if (!goalText.trim()) {
+export function analyzeGoalProgress(
+  goalText: string,
+  events: NewsEvent[],
+  language: GoalCoachLanguage = "ru",
+): GoalAnalysisResult | null {
+  const goalKey = normalizeGoalKey(goalText);
+  if (!goalKey) {
     return null;
   }
 
-  const goal = buildGoal(goalText.trim(), language);
   const sortedEvents = [...events].sort((a, b) => Number(a.time) - Number(b.time));
-  let state = createInitialState();
+  let stateScore = 0;
+  const history: number[] = [];
 
-  const entries = sortedEvents.map<GoalAnalysisEntry>((event) => {
-    const coreEvent = toCoreEvent(event, goal.id, language);
-    const impactScore = evaluate(coreEvent, goal);
-    const updated = updateState(state, coreEvent, goal);
-    state = updated.state;
+  const entries: GoalAnalysisEntry[] = sortedEvents.map((event) => {
+    const resolved = resolveGoalEventScore(event, goalKey);
+    stateScore = stateScore * 0.95 + resolved.score;
+    history.push(stateScore);
 
-    const dominantDimension = dominantDimensionFromEvent(event);
-    const dominantArea = DIMENSION_LABELS[language][dominantDimension];
+    const fallbackReason = language === "en"
+      ? (resolved.direction === "toward" ? "moves you closer to the goal" : resolved.direction === "away" ? "pulls you away from the goal" : "neutral for the goal")
+      : (resolved.direction === "toward" ? "приближает к цели" : resolved.direction === "away" ? "отдаляет от цели" : "нейтрально для цели");
 
     return {
-      id: coreEvent.id,
-      direction: directionFromScore(impactScore),
-      score: impactScore,
-      reason: buildReason(coreEvent, goal, impactScore, dominantArea, language),
-      dominantArea,
+      id: event.id || `${event.time}-${event.text}`,
+      direction: resolved.direction,
+      score: resolved.score,
+      reason: resolved.advice || fallbackReason,
+      dominantArea: dominantAreaLabel(event, language),
       text: event.text,
       time: Number(event.time),
     };
@@ -281,29 +115,34 @@ export function analyzeGoalProgress(goalText: string, events: NewsEvent[], langu
 
   const summary =
     entries.length === 0
-      ? language === "ru"
-        ? "За выбранный период пока нет событий для расчёта движения."
-        : "There are no events in the selected period yet, so movement cannot be calculated."
-      : state.score > 0
-        ? language === "ru"
-          ? `Курс по цели положительный: ${state.score.toFixed(1)}. Больше действий усиливают движение вперёд.`
-          : `Goal direction is positive: ${state.score.toFixed(1)}. More actions are reinforcing forward movement.`
-        : state.score < 0
-          ? language === "ru"
-            ? `Курс по цели отрицательный: ${state.score.toFixed(1)}. Сейчас больше действий, которые уводят в сторону.`
-            : `Goal direction is negative: ${state.score.toFixed(1)}. Right now more actions are pulling you away.`
-          : language === "ru"
-            ? "Курс по цели нейтральный: пока нет устойчивого движения ни в плюс, ни в минус."
-            : "Goal direction is neutral: there is no stable movement in either direction yet.";
+      ? language === "en"
+        ? "There are no events in this period yet."
+        : "За этот отрезок пока нет событий."
+      : towardEntries.length > awayEntries.length
+        ? language === "en"
+          ? "Overall movement in this period leans toward your goal."
+          : "За этот отрезок движение в целом идёт к цели."
+        : awayEntries.length > towardEntries.length
+          ? language === "en"
+            ? "Setbacks outweigh forward steps in this period."
+            : "За этот отрезок откаты перевешивают шаги к цели."
+          : language === "en"
+            ? "Movement in this period is balanced between progress and setbacks."
+            : "За этот отрезок шаги вперёд и откаты уравновешивают друг друга.";
+
+  const suggestions = entries
+    .map((entry) => entry.reason)
+    .filter((reason, index, arr) => reason.length > 24 && arr.indexOf(reason) === index)
+    .slice(-3);
 
   return {
     summary,
     towardEntries,
     awayEntries,
     neutralEntries,
-    suggestions: inferSuggestions(goal, state, awayEntries, towardEntries, language),
+    suggestions,
     totalEvents: entries.length,
-    stateScore: state.score,
-    history: state.history,
+    stateScore,
+    history,
   };
 }

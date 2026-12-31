@@ -222,6 +222,10 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
         financial: event.impactFinancial,
       },
       media: event.media || undefined,
+      goalDirection: (event.goalDirection === "toward" || event.goalDirection === "away" || event.goalDirection === "neutral") ? event.goalDirection : null,
+      goalScore: typeof event.goalScore === "number" ? event.goalScore : null,
+      goalAdvice: event.goalAdvice ?? null,
+      goalEvaluatedFor: event.goalEvaluatedFor ?? null,
         };
       });
   }, [effectiveDbNewsEvents]);
@@ -334,6 +338,10 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
         moral: event.impactMoral,
         financial: event.impactFinancial,
       },
+      goalDirection: (event.goalDirection === "toward" || event.goalDirection === "away" || event.goalDirection === "neutral") ? event.goalDirection : null,
+      goalScore: typeof event.goalScore === "number" ? event.goalScore : null,
+      goalAdvice: event.goalAdvice ?? null,
+      goalEvaluatedFor: event.goalEvaluatedFor ?? null,
     }));
     const recent = eventsInRecentWindow(source, Math.floor(Date.now() / 1000));
     return momentumFromAnalysis(analyzeGoalProgress(effectiveGoal, recent, language));
@@ -358,6 +366,9 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/news-events"] });
+      window.setTimeout(() => {
+        queryClient.invalidateQueries({ queryKey: ["/api/news-events"] });
+      }, 4000);
     },
     onError: (error: Error, data) => {
       const fallbackEvent: DBNewsEvent = {
@@ -371,6 +382,10 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
         impactMoral: data.impact.moral,
         impactFinancial: data.impact.financial,
         media: data.media ?? null,
+        goalDirection: null,
+        goalScore: null,
+        goalAdvice: null,
+        goalEvaluatedFor: null,
         createdAt: new Date(),
       };
 
@@ -588,6 +603,10 @@ export default function Dashboard({ onOpenFriends }: DashboardProps) {
             impactMoral: negativeImpact.moral,
             impactFinancial: negativeImpact.financial,
             media: null,
+            goalDirection: null,
+            goalScore: null,
+            goalAdvice: null,
+            goalEvaluatedFor: null,
             createdAt: new Date(),
           });
         }

@@ -215,7 +215,7 @@ const copy = {
     forgotBack: "Назад ко входу",
     forgotFailed: "Не удалось отправить запрос. Попробуйте ещё раз.",
     forgotEmailNotFound: "Аккаунт с таким email не найден",
-    forgotSent: "Ссылка для сброса пароля отправлена на вашу почту. Проверьте входящие и папку «Спам».",
+    forgotSent: "Если аккаунт с этим email существует, ссылка для сброса пароля отправлена на почту. Проверьте входящие и папку «Спам». Если письма нет, проверьте, что email указан без ошибки.",
   },
   en: {
     title: "Soulgraph",
@@ -283,7 +283,7 @@ const copy = {
     forgotBack: "Back to sign in",
     forgotFailed: "Could not send the request. Try again.",
     forgotEmailNotFound: "No account found with this email",
-    forgotSent: "Password reset link sent to your email. Please check your inbox and Spam folder.",
+    forgotSent: "If an account with this email exists, a password reset link has been sent. Please check your inbox and Spam folder. If no email arrives, make sure the address is correct.",
   },
 } as const;
 

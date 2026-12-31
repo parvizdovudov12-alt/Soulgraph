@@ -10,6 +10,8 @@ import { randomBytes } from "crypto";
 import type { Response } from "express";
 import "./types";
 import { createGoalAnalysisHandler } from "./goalAnalysisHandler";
+import { scheduleEventGoalEvaluation } from "./actionGoalAi";
+import { createPeriodChartAnalysisHandler } from "./periodChartAi";
 import { createLifeAdvisorHandlers } from "./lifeAdvisorHandler";
 import { registerPasswordResetRoutes } from "./passwordReset";
 import { registerTelegramStarsPaymentRoutes, userHasActivePremium } from "./payments/telegramStars";
@@ -624,6 +626,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ message: "Invalid event media" });
       }
       const event = await storage.createNewsEvent(req.session.userId, validatedData);
+      scheduleEventGoalEvaluation(storage, req.session.userId, event);
       res.json(event);
     } catch (error) {
       console.error("Failed to create news event:", error);
@@ -853,6 +856,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
           impactFinancial: buildMissedTaskImpact(task.impact).financial,
           media: null,
         });
+        if (overdueEvents.length < 3) {
+          scheduleEventGoalEvaluation(storage, req.session.userId, event);
+        }
         overdueEvents.push(event);
       }
 
@@ -1099,6 +1105,33 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.post("/api/goal-analysis/period", createPeriodChartAnalysisHandler({
+    loadContext: async (userId) => {
+      const [profile, events] = await Promise.all([
+        storage.getUserProfile(userId),
+        storage.getUserNewsEvents(userId),
+      ]);
+      return {
+        goal: profile?.goal ?? null,
+        events: events.map((event) => ({
+          id: event.id,
+          time: event.time,
+          type: event.type,
+          text: event.text,
+          impactMental: event.impactMental,
+          impactPhysical: event.impactPhysical,
+          impactMoral: event.impactMoral,
+          impactFinancial: event.impactFinancial,
+          goalDirection: event.goalDirection,
+          goalScore: event.goalScore,
+          goalAdvice: event.goalAdvice,
+          goalEvaluatedFor: event.goalEvaluatedFor,
+        })),
+      };
+    },
+    storageDeps: storage,
+  }));
+
   app.post("/api/goal-analysis/ai", createGoalAnalysisHandler({
     loadUserGoalContext: async (userId) => {
       const [profile, events, hasPremium] = await Promise.all([
@@ -1149,6 +1182,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
           impactPhysical: event.impactPhysical,
           impactMoral: event.impactMoral,
           impactFinancial: event.impactFinancial,
+          goalDirection: event.goalDirection,
+          goalScore: event.goalScore,
+          goalAdvice: event.goalAdvice,
         })),
         tasks: tasks.map((task) => ({
           id: task.id,
